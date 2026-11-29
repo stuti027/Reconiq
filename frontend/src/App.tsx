@@ -1,0 +1,30 @@
+import { Navigate, Route, Routes } from "react-router-dom";
+import { AppLayout } from "./components/AppLayout";
+import Investigations from "./pages/Investigations";
+
+function PlaceholderPage({ title }: { title: string }) {
+  return (
+    <div>
+      <h1>{title}</h1>
+      <p>This page is under development.</p>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route path="/" element={<Navigate to="/overview" replace />} />
+        <Route path="/overview" element={<PlaceholderPage title="Overview" />} />
+        <Route path="/transactions" element={<PlaceholderPage title="Transactions" />} />
+        <Route path="/investigations" element={<Investigations />} />
+        <Route path="/review" element={<PlaceholderPage title="Review Queue" />} />
+        <Route path="/audit" element={<PlaceholderPage title="Audit Trail" />} />
+      </Route>
+
+      <Route path="/login" element={<PlaceholderPage title="Login" />} />
+      <Route path="*" element={<Navigate to="/overview" replace />} />
+    </Routes>
+  );
+}
