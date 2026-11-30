@@ -1,4 +1,4 @@
-// Page 1: Overview & Health (part 7.1.3). Data: contract 2.2-2.5.
+// Page 1: Overview & System Health (part 7.1.3, wireframe 02). Data: contract 2.2-2.5.
 
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -20,13 +20,7 @@ import { EmptyState } from "../components/EmptyState";
 import { KpiTile } from "../components/KpiTile";
 import { StatusText } from "../components/StatusText";
 import { usePolling } from "../lib/usePolling";
-import {
-  formatAge,
-  formatCount,
-  formatDay,
-  formatIstTime,
-  formatRate,
-} from "../contract/display";
+import { formatAge, formatCount, formatDay, formatIstTime, formatRate } from "../contract/display";
 import {
   fetchFunnel,
   fetchHealth,
@@ -57,6 +51,17 @@ const STAGE_TARGET: Record<FunnelStage["key"], string> = {
   CLOSED: "/review",
 };
 
+/** Wireframe 02 names, and order: services that can be checked first. */
+const SERVICE_LABEL: Record<number, string> = {
+  1: "Ingestion",
+  2: "Normalization",
+  3: "Matching",
+  4: "Investigation",
+  5: "Resolution",
+  6: "Anomaly",
+};
+const SERVICE_ORDER = [2, 4, 5, 1, 3, 6];
+
 const HEALTH_LOOK: Record<HealthStatus, { status: "success" | "warning" | "danger" | "info"; dot: string }> = {
   UP: { status: "success", dot: "ov-dot-up" },
   DEGRADED: { status: "warning", dot: "ov-dot-degraded" },
@@ -71,40 +76,6 @@ function countTile(value: Maybe<number>, subtitle?: string) {
   return { value: formatCount(value), subtitle };
 }
 
-interface Attention {
-  level: "danger" | "warning";
-  text: string;
-  to?: string;
-}
-
-/** Things worth a look, worst first. Built only from values that are available. */
-function needsAttention(overview: OverviewResponse | null, services: ServiceHealth[]): Attention[] {
-  const items: Attention[] = [];
-  for (const s of services) {
-    if (s.status === "DOWN") {
-      items.push({ level: "danger", text: `Phase ${s.phase} (${s.name}) is down: ${reasonText(s.reason) || "no reason given"}` });
-    } else if (s.status === "DEGRADED") {
-      items.push({ level: "warning", text: `Phase ${s.phase} (${s.name}) is degraded${s.reason ? `: ${s.reason}` : ""}` });
-    }
-  }
-  if (overview) {
-    const failed = overview.failedLast24h;
-    if (!isUnavailable(failed) && failed > 0) {
-      items.push({ level: "danger", text: `${formatCount(failed)} investigation(s) failed in the last 24 h`, to: "/investigations" });
-    }
-    const backlog = overview.deliveryBacklog;
-    if (!isUnavailable(backlog) && backlog.count > 0) {
-      const age = backlog.oldestAgeSeconds == null ? "" : `, oldest ${formatAge(backlog.oldestAgeSeconds)}`;
-      items.push({ level: "warning", text: `${formatCount(backlog.count)} result(s) waiting to be delivered to Phase 5${age}`, to: "/investigations" });
-    }
-    const unmapped = overview.unmappedStatuses;
-    if (!isUnavailable(unmapped) && unmapped > 0) {
-      items.push({ level: "warning", text: `${formatCount(unmapped)} transaction(s) with an unmapped status (UNKNOWN)`, to: "/transactions" });
-    }
-  }
-  return items.sort((a, b) => (a.level === b.level ? 0 : a.level === "danger" ? -1 : 1));
-}
-
 function Funnel({ stages, canOpen }: { stages: FunnelStage[]; canOpen: (path: string) => boolean }) {
   const navigate = useNavigate();
   const max = Math.max(1, ...stages.map((s) => (isUnavailable(s.count) ? 0 : s.count)));
@@ -113,8 +84,13 @@ function Funnel({ stages, canOpen }: { stages: FunnelStage[]; canOpen: (path: st
       {stages.map((stage) => {
         const target = STAGE_TARGET[stage.key];
         const clickable = canOpen(target);
-        const unavailable = isUnavailable(stage.count);
-        const width = unavailable ? 100 : Math.max(2, (stage.count as number) / max * 100);
+        const count = stage.count;
+        const barClass = isUnavailable(count)
+          ? "ov-funnel-bar ov-funnel-bar-missing"
+          : stage.key === "RESOLVED"
+            ? "ov-funnel-bar ov-funnel-bar-resolved"
+            : "ov-funnel-bar";
+        const width = isUnavailable(count) ? 100 : Math.max(2, (count / max) * 100);
         return (
           <li key={stage.key}>
             <button
@@ -126,16 +102,15 @@ function Funnel({ stages, canOpen }: { stages: FunnelStage[]; canOpen: (path: st
             >
               <span className="ov-funnel-label">{stage.label}</span>
               <span className="ov-funnel-track">
-                <span
-                  className={unavailable ? "ov-funnel-bar ov-funnel-bar-missing" : "ov-funnel-bar"}
-                  style={{ width: `${width}%` }}
-                />
+                <span className={barClass} style={{ width: `${width}%` }} />
               </span>
               <span className="ov-funnel-value">
-                {isUnavailable(stage.count) ? (
-                  <span className="ov-muted" title={reasonText(stage.count.reason)}>{NOT_AVAILABLE}</span>
+                {isUnavailable(count) ? (
+                  <span className="ov-muted" title={reasonText(count.reason)}>
+                    {NOT_AVAILABLE}
+                  </span>
                 ) : (
-                  formatCount(stage.count)
+                  formatCount(count)
                 )}
               </span>
             </button>
@@ -146,17 +121,27 @@ function Funnel({ stages, canOpen }: { stages: FunnelStage[]; canOpen: (path: st
   );
 }
 
+/** Right-hand text of a health row: the status, or what a fixed row means. */
+function healthLabel(s: ServiceHealth): string {
+  if (s.status === "UNKNOWN" && s.reason === "NO_HEALTH_ENDPOINT") return "No health endpoint";
+  if (s.status === "NOT_BUILT") return "Not built";
+  return s.status;
+}
+
 function HealthList({ services }: { services: ServiceHealth[] }) {
+  const ordered = [...services].sort((a, b) => SERVICE_ORDER.indexOf(a.phase) - SERVICE_ORDER.indexOf(b.phase));
   return (
     <ul className="ov-health">
-      {services.map((s) => (
+      {ordered.map((s) => (
         <li key={s.phase}>
           <span className={`ov-dot ${HEALTH_LOOK[s.status].dot}`} aria-hidden="true" />
           <span className="ov-health-name">
-            Phase {s.phase} <span className="ov-muted">{s.name}</span>
+            {SERVICE_LABEL[s.phase] ?? s.name} (Phase {s.phase})
           </span>
-          <StatusText status={HEALTH_LOOK[s.status].status}>{s.status.replace("_", " ")}</StatusText>
-          {s.reason && <span className="ov-health-reason">{reasonText(s.reason)}</span>}
+          <StatusText status={HEALTH_LOOK[s.status].status}>{healthLabel(s)}</StatusText>
+          {s.reason && s.reason !== "NO_HEALTH_ENDPOINT" && (
+            <span className="ov-health-reason">{reasonText(s.reason)}</span>
+          )}
         </li>
       ))}
     </ul>
@@ -192,6 +177,65 @@ function PerDayChart({ overview }: { overview: OverviewResponse }) {
         }}
       />
     </div>
+  );
+}
+
+type Level = "ok" | "warning" | "danger" | "muted";
+
+interface CheckRow {
+  label: string;
+  value: string;
+  level: Level;
+  title?: string;
+  to?: string;
+}
+
+/** Wireframe 02 "Attention needed": a fixed list of checks, each with its value; green when fine. */
+function attentionRows(o: OverviewResponse, services: ServiceHealth[]): CheckRow[] {
+  const countRow = (label: string, value: Maybe<number>, badLevel: Level, to: string): CheckRow =>
+    isUnavailable(value)
+      ? { label, value: NOT_AVAILABLE, level: "muted", title: reasonText(value.reason), to }
+      : { label, value: formatCount(value), level: value > 0 ? badLevel : "ok", to };
+
+  const backlog = o.deliveryBacklog;
+  const waiting: CheckRow = isUnavailable(backlog)
+    ? { label: "Cases waiting for delivery", value: NOT_AVAILABLE, level: "muted", title: reasonText(backlog.reason) }
+    : { label: "Cases waiting for delivery", value: formatCount(backlog.count), level: backlog.count > 0 ? "warning" : "ok", to: "/investigations" };
+  const oldest: CheckRow = isUnavailable(backlog)
+    ? { label: "Oldest delivery waiting", value: NOT_AVAILABLE, level: "muted", title: reasonText(backlog.reason) }
+    : backlog.oldestAgeSeconds == null
+      ? { label: "Oldest delivery waiting", value: "None", level: "ok" }
+      : { label: "Oldest delivery waiting", value: formatAge(backlog.oldestAgeSeconds), level: "warning", to: "/investigations" };
+
+  // Phase 2 reports its dead-letter guard in its health body (guard_tripped).
+  const phase2 = services.find((s) => s.phase === 2);
+  const details = phase2?.details as { guard_tripped?: unknown } | null | undefined;
+  const guard: CheckRow =
+    details && typeof details.guard_tripped === "boolean"
+      ? { label: "Normalization guard tripped", value: details.guard_tripped ? "Yes" : "No", level: details.guard_tripped ? "danger" : "ok" }
+      : { label: "Normalization guard tripped", value: "Unknown", level: "muted", title: phase2 ? reasonText(phase2.reason) || "Phase 2 didn't report it" : undefined };
+
+  return [
+    countRow("Unmapped statuses (UNKNOWN)", o.unmappedStatuses, "warning", "/transactions"),
+    waiting,
+    oldest,
+    countRow("Failed investigations (24 h)", o.failedLast24h, "danger", "/investigations"),
+    guard,
+  ];
+}
+
+function AttentionList({ rows, canOpen }: { rows: CheckRow[]; canOpen: (path: string) => boolean }) {
+  return (
+    <ul className="ov-attention">
+      {rows.map((row) => (
+        <li key={row.label}>
+          {row.to && canOpen(row.to) ? <Link to={row.to}>{row.label}</Link> : <span>{row.label}</span>}
+          <span className={`ov-check-value ov-check-${row.level}`} title={row.title}>
+            {row.value}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -232,7 +276,9 @@ function LiveCounters() {
     <details className="ov-counters" onToggle={(e) => (e.currentTarget.open && counters === null ? load() : undefined)}>
       <summary>Live counters (since last restart) - Admin</summary>
       <div className="ov-counters-actions">
-        <button type="button" onClick={load}>Reload counters</button>
+        <button type="button" onClick={load}>
+          Reload counters
+        </button>
         {error && <span className="ov-error">{error}</span>}
       </div>
       <div className="ov-counters-grid">
@@ -255,26 +301,23 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
 
   const o = overview.data;
   const services = health.data?.services ?? [];
-  const attention = needsAttention(o, services);
 
   const rate = o?.agentResolutionRate;
-  const backlog = o?.deliveryBacklog;
+  const cases = o?.casesBySourcePhase;
+  const casesTotal = cases && !isUnavailable(cases) ? cases.reduce((sum, c) => sum + c.count, 0) : null;
   const resultsTotal =
     o && !isUnavailable(o.resultsByStatus) ? o.resultsByStatus.reduce((sum, r) => sum + r.count, 0) : null;
 
   return (
     <div className="ov-page">
       <div className="ov-header">
-        <div>
-          <h1>Overview &amp; Health</h1>
-          <p>
-            Pipeline totals, agent results and service health.
-            {o && <> Updated {formatIstTime(o.generatedAt)} IST.</>} Refreshes every 30 s.
-          </p>
+        <h1>Overview &amp; System Health</h1>
+        <div className="ov-header-actions">
+          <button type="button" className="ov-refresh" onClick={onRefresh}>
+            Refresh
+          </button>
+          {o && <span className="ov-muted">Updated {formatIstTime(o.generatedAt)} IST</span>}
         </div>
-        <button type="button" className="ov-refresh" onClick={onRefresh}>
-          Refresh
-        </button>
       </div>
 
       {overview.error && !o && <EmptyState title="Can't load the overview" message={overview.error} />}
@@ -283,11 +326,25 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
         <section className="ov-kpis" aria-label="Key numbers">
           <KpiTile title="Events ingested" {...countTile(o.eventsIngested, "Phase 1 raw events")} />
           <KpiTile
-            title="Normalized rows"
+            title="Canonical rows"
             {...countTile(
               o.canonicalRows,
               isUnavailable(o.unmappedStatuses) ? undefined : `${formatCount(o.unmappedStatuses)} with unmapped status`,
             )}
+          />
+          <KpiTile
+            title="Match rate"
+            value={isUnavailable(o.matchRate) ? NOT_AVAILABLE : formatRate(o.matchRate)}
+            subtitle={isUnavailable(o.matchRate) ? reasonText(o.matchRate.reason) : "Phase 3"}
+          />
+          <KpiTile
+            title="Cases investigated"
+            value={cases === undefined || isUnavailable(cases) ? NOT_AVAILABLE : formatCount(casesTotal ?? 0)}
+            subtitle={
+              cases !== undefined && isUnavailable(cases)
+                ? reasonText(cases.reason)
+                : cases?.map((c) => `${c.key.replace("_", " ")}: ${formatCount(c.count)}`).join(", ") || "none yet"
+            }
           />
           <KpiTile
             title="Agent resolution rate"
@@ -300,27 +357,11 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
                   : undefined
             }
           />
-          <KpiTile
-            title="Delivery backlog"
-            value={backlog === undefined || isUnavailable(backlog) ? NOT_AVAILABLE : formatCount(backlog.count)}
-            subtitle={
-              backlog !== undefined && isUnavailable(backlog)
-                ? reasonText(backlog.reason)
-                : backlog && backlog.oldestAgeSeconds != null
-                  ? `oldest waiting ${formatAge(backlog.oldestAgeSeconds)}`
-                  : "results waiting for Phase 5"
-            }
-          />
-          <KpiTile
-            title="Match rate"
-            value={isUnavailable(o.matchRate) ? NOT_AVAILABLE : formatRate(o.matchRate)}
-            subtitle={isUnavailable(o.matchRate) ? reasonText(o.matchRate.reason) : "Phase 3"}
-          />
         </section>
       )}
 
       <div className="ov-grid">
-        <ChartCard title="Pipeline funnel" subtitle="Click a stage to open its page. Dashed = not available yet.">
+        <ChartCard title="Pipeline funnel" subtitle="Counts per stage. Click a stage to open its page.">
           {funnel.data ? (
             <Funnel stages={funnel.data.stages} canOpen={canOpen} />
           ) : (
@@ -330,27 +371,20 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
 
         <ChartCard
           title="Service health"
-          subtitle={services.length > 0 ? `Checked ${formatIstTime(services[0].checkedAt)} IST` : undefined}
+          subtitle={`Auto-refresh 30 s${services.length > 0 ? `, checked ${formatIstTime(services[0].checkedAt)} IST` : ""}`}
         >
           {health.data ? <HealthList services={services} /> : <p className="ov-muted">{health.error ?? "Loading..."}</p>}
         </ChartCard>
 
-        <ChartCard title="Transactions per day" subtitle="Business time (event time), IST">
+        <ChartCard title="Transactions per day" subtitle="Business time (event_timestamp), IST">
           {o ? <PerDayChart overview={o} /> : <p className="ov-muted">{overview.error ?? "Loading..."}</p>}
         </ChartCard>
 
-        <ChartCard title="Needs attention">
-          {attention.length === 0 ? (
-            <p className="ov-muted">Nothing needs attention.</p>
+        <ChartCard title="Attention needed" subtitle="Click to open">
+          {o ? (
+            <AttentionList rows={attentionRows(o, services)} canOpen={canOpen} />
           ) : (
-            <ul className="ov-attention">
-              {attention.map((item) => (
-                <li key={item.text}>
-                  <StatusText status={item.level}>{item.level === "danger" ? "Act" : "Check"}</StatusText>
-                  {item.to && canOpen(item.to) ? <Link to={item.to}>{item.text}</Link> : <span>{item.text}</span>}
-                </li>
-              ))}
-            </ul>
+            <p className="ov-muted">{overview.error ?? "Loading..."}</p>
           )}
         </ChartCard>
       </div>
