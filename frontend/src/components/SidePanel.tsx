@@ -17,7 +17,7 @@ export function SidePanel({
         <div className="side-panel-header">
           <h2>{title}</h2>
           <button onClick={onClose} aria-label="Close panel">
-            ×
+            Ã—
           </button>
         </div>
 
