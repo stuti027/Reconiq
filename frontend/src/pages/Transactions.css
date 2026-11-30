@@ -1,0 +1,265 @@
+/* Page 2 layout. Card, table and empty-state looks come from the shared index.css. */
+
+.tx-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.tx-header h1 {
+  margin: 0;
+}
+
+.tx-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tx-button,
+.tx-pager button {
+  padding: 8px 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tx-button:hover,
+.tx-pager button:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.tx-pager button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tx-muted {
+  color: #6b7280;
+}
+
+.tx-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #c62828;
+  font-size: 13px;
+}
+
+.tx-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+/* Filters */
+.tx-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 16px 20px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.tx-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.tx-filters input,
+.tx-filters select {
+  min-width: 130px;
+  padding: 7px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-weight: 400;
+}
+
+.tx-filters select:disabled {
+  background: #f3f4f6;
+  color: #9ca3af;
+}
+
+.tx-search {
+  flex: 1 1 220px;
+}
+
+.tx-search input {
+  width: 100%;
+}
+
+/* Cards */
+.tx-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.tx-doughnut {
+  position: relative;
+  height: 200px;
+}
+
+.tx-doughnut-total {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 24px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.tx-chart {
+  position: relative;
+  height: 200px;
+}
+
+.tx-chart-tall {
+  height: 260px;
+}
+
+.tx-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 180px;
+  padding: 16px;
+  border: 2px dashed #d1d5db;
+  border-radius: 10px;
+  color: #6b7280;
+  text-align: center;
+}
+
+.tx-currency {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.tx-currency th {
+  text-align: left;
+  padding: 8px;
+  background: #f3f4f6;
+  font-size: 12px;
+}
+
+.tx-currency td {
+  padding: 8px;
+  border-bottom: 1px solid #f3f4f6;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Table */
+.tx-table-card {
+  padding: 22px;
+}
+
+.tx-table-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.tx-table-header h3 {
+  margin: 0;
+}
+
+.tx-table td {
+  white-space: nowrap;
+}
+
+.tx-row {
+  cursor: pointer;
+}
+
+.tx-row:hover,
+.tx-row:focus {
+  background: #f3f4f6;
+  outline: none;
+}
+
+.tx-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.tx-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-status {
+  font-weight: 600;
+}
+
+.tx-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+/* Detail panel */
+.tx-detail section {
+  margin-bottom: 20px;
+}
+
+.tx-detail h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.tx-json {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.tx-kv {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.tx-kv th,
+.tx-kv td {
+  text-align: left;
+  padding: 5px 6px;
+  border-bottom: 1px solid #f3f4f6;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.tx-kv th {
+  width: 40%;
+  font-weight: 500;
+  color: #374151;
+}
