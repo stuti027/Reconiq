@@ -119,6 +119,9 @@ class OverviewServiceTest {
         List<?> stages = (List<?>) body.get("stages");
         assertThat(field(stages, "key"))
                 .isEqualTo(List.of("INGESTED", "NORMALIZED", "MATCHED", "INVESTIGATED", "RESOLVED", "CLOSED"));
+        // Labels as in wireframe 02.
+        assertThat(field(stages, "label")).isEqualTo(List.of("Ingested", "Canonical", "Matched / unmatched",
+                "Investigated", "Resolved by agent", "Closed (Phase 5)"));
         assertThat(field(stages, "count")).isEqualTo(List.of(
                 197, 197, Map.of("available", false, "reason", "PHASE3_RESULTS_NOT_STORED"),
                 5, 2, Map.of("available", false, "reason", "PHASE5_NOT_PERSISTED")));
