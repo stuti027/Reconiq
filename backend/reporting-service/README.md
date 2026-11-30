@@ -17,6 +17,10 @@ Check: `curl http://localhost:8095/api/reporting/ping` returns `{"status":"ok"}`
 
 The service starts without a database. Endpoints that query Postgres fail until it is up.
 
+For a database with the sample data already loaded, see [`dev/README.md`](dev/README.md) (Postgres on port 55432).
+
+The service always runs in UTC (`ReportingApplication.useUtc`); IST is applied explicitly in SQL and in the UI.
+
 ## Settings (environment variables)
 
 | Variable | Default | Meaning |

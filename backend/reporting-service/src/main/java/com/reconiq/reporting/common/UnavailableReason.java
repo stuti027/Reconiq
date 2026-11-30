@@ -8,5 +8,6 @@ public enum UnavailableReason {
     PHASE6_NOT_BUILT,
     NO_DATA_YET,
     SERVICE_DOWN,
-    RAW_EVENT_NOT_FOUND
+    RAW_EVENT_NOT_FOUND,
+    SOURCE_NOT_READY
 }

@@ -43,6 +43,7 @@ The frontend checks `value?.available === false`.
 | `NO_DATA_YET` | The source exists but has no rows, so a rate would divide by zero |
 | `SERVICE_DOWN` | The service holding the data didn't answer |
 | `RAW_EVENT_NOT_FOUND` | Phase 1 has no raw row for this `event_id` (2.8) |
+| `SOURCE_NOT_READY` | The table the value comes from doesn't exist yet (each phase creates its table when it first runs) |
 
 ### 1.4 Counts and rates
 - Counts are JSON integers.
@@ -118,6 +119,11 @@ Request: `?page=0&size=25` (page starts at 0; `size` default 25, max 100).
 | `matchRate` | number \| Unavailable | Phase 3 (7.6.1) |
 | `closedCases` | int \| Unavailable | Phase 5 (7.6.2) |
 
+Every field except `generatedAt` can also be `{ "available": false, "reason": "SOURCE_NOT_READY" }` when its table
+doesn't exist yet: Phase 1's table for `eventsIngested`; Phase 2's for `canonicalRows`, `unmappedStatuses` and
+`transactionsPerDay`; Phase 4's for the case and result fields. Grouped lists are ordered by count (largest first),
+then by key.
+
 ### 2.3 `GET /api/reporting/funnel` (7.1.1)
 Stages in pipeline order:
 ```json
@@ -132,7 +138,8 @@ Stages in pipeline order:
   ]
 }
 ```
-`count` is `int | Unavailable`. The UI draws unavailable stages dashed.
+`count` is `int | Unavailable` (`SOURCE_NOT_READY` too, as in 2.2). The UI draws unavailable stages dashed.
+`INVESTIGATED` counts every case in `investigation.cases`; `RESOLVED` counts results with status `RESOLVED`.
 
 ### 2.4 `GET /api/reporting/health` (7.1.2)
 ```json
