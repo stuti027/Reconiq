@@ -29,6 +29,11 @@ class ApiExceptionHandlerTest {
             throw new NotFoundException("No transaction with event_id evt_x");
         }
 
+        @GetMapping("/test/not-ready")
+        String notReady() {
+            throw new SourceNotReadyException("Phase 2's table doesn't exist yet");
+        }
+
         @GetMapping("/test/number")
         String number(@RequestParam int page) {
             return "ok";
@@ -55,6 +60,13 @@ class ApiExceptionHandlerTest {
         mockMvc.perform(get("/test/missing"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("No transaction with event_id evt_x"));
+    }
+
+    @Test
+    void missingSourceTableIs503() throws Exception {
+        mockMvc.perform(get("/test/not-ready"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("Phase 2's table doesn't exist yet"));
     }
 
     @Test

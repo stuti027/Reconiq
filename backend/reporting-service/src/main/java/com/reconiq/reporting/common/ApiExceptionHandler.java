@@ -39,6 +39,11 @@ public class ApiExceptionHandler {
         return error(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
+    @ExceptionHandler(SourceNotReadyException.class)
+    ResponseEntity<ErrorBody> sourceNotReady(SourceNotReadyException e) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
     @ExceptionHandler(NoResourceFoundException.class)
     ResponseEntity<ErrorBody> noSuchPath(NoResourceFoundException e) {
         return error(HttpStatus.NOT_FOUND, "No such endpoint: /" + e.getResourcePath());
