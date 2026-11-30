@@ -60,7 +60,7 @@ class TransactionFilterAndSortTest {
         assertThat(TransactionSort.parse(null).orderBy())
                 .isEqualTo(" ORDER BY c.event_timestamp DESC NULLS LAST, c.event_id ASC");
         assertThat(TransactionSort.parse("amount,asc").orderBy())
-                .isEqualTo(" ORDER BY c.amount_value ASC NULLS LAST, c.event_id ASC");
+                .isEqualTo(" ORDER BY c.amount_currency ASC NULLS LAST, c.amount_value ASC NULLS LAST, c.event_id ASC");
         assertThat(TransactionSort.parse("merchantId").ascending()).isFalse();
         assertThatThrownBy(() -> TransactionSort.parse("amount_value")).isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> TransactionSort.parse("amount;DROP TABLE x")).isInstanceOf(BadRequestException.class);

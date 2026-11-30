@@ -77,6 +77,16 @@ class TransactionsDbTest {
     }
 
     @Test
+    void sortingByAmountNeverMixesCurrencies() throws Exception {
+        // INR rows first (alphabetical), smallest amount first; the one USD row after all 195 INR rows.
+        Map<?, ?> asc = getJson("/api/reporting/transactions?sort=amount,asc&size=100&page=1");
+        List<?> items = (List<?>) asc.get("items");
+        Map<?, ?> usd = (Map<?, ?>) items.get(95); // rows 100..199 overall: 195 INR rows end at index 94 here
+        assertThat(usd.get("eventId")).isEqualTo("evt_gw_curr_001");
+        assertThat(((Map<?, ?>) items.get(94)).get("amount")).extracting(m -> ((Map<?, ?>) m).get("currency")).isEqualTo("INR");
+    }
+
+    @Test
     void sortingByAmountPutsTheRowWithoutAmountLast() throws Exception {
         Map<?, ?> asc = getJson("/api/reporting/transactions?sort=amount,asc&size=100&page=1");
         List<?> items = (List<?>) asc.get("items");
