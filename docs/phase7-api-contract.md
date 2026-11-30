@@ -156,7 +156,12 @@ Stages in pipeline order:
 }
 ```
 - `status`: `UP` | `DEGRADED` | `DOWN` | `UNKNOWN` | `NOT_BUILT`.
-- `reason` when not `UP`: `NO_HEALTH_ENDPOINT`, `TIMEOUT` (no answer in 2 s), `CONNECTION_REFUSED`, `BAD_RESPONSE`, or the service's own reason.
+- `reason`:
+  - no HTTP answer (`status` is `DOWN`): `TIMEOUT` (nothing within 2 s), `CONNECTION_REFUSED` (nothing listening), `UNREACHABLE` (any other network error);
+  - an answer without a readable `status` field: `BAD_RESPONSE` (`UNKNOWN` for a 2xx, `DOWN` otherwise);
+  - Phases 1 and 3: `NO_HEALTH_ENDPOINT`;
+  - otherwise the service's own `reasons` list joined with `; ` (Phase 4 explains DEGRADED this way), or `null`.
+- `status` comes from the body's `status` field (`OUT_OF_SERVICE` counts as `DOWN`), never from the HTTP code alone.
 - `details`: the service's own health body, passed through unchanged (Phase 2 `:8090/health`, Phase 4 `:8000/health`, Phase 5 `:8085/actuator/health`).
 - Phase 2 answers **503 for DEGRADED and DOWN**, and Phase 4 answers 503 for DOWN. The body is read on 503 too, so 503 does not automatically mean `DOWN`.
 - This endpoint itself always returns 200, even when every service is down.
