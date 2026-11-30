@@ -1,0 +1,252 @@
+/* Page 1 layout. Card, tile, status and empty-state looks come from the shared index.css. */
+
+.ov-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.ov-refresh {
+  padding: 8px 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ov-refresh:hover {
+  background: #f3f4f6;
+}
+
+.ov-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.ov-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1000px) {
+  .ov-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ov-muted {
+  color: #6b7280;
+}
+
+.ov-error {
+  color: #c62828;
+  margin-left: 12px;
+}
+
+/* Funnel */
+.ov-funnel {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.ov-funnel-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label value"
+    "track track";
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ov-funnel-row:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.ov-funnel-row:disabled {
+  cursor: default;
+}
+
+.ov-funnel-label {
+  grid-area: label;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.ov-funnel-track {
+  grid-area: track;
+  display: block;
+  height: 18px;
+  background: #f3f4f6;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.ov-funnel-bar {
+  display: block;
+  height: 100%;
+  background: #1565c0;
+  border-radius: 4px;
+}
+
+.ov-funnel-bar-missing {
+  background: transparent;
+  border: 2px dashed #9ca3af;
+  box-sizing: border-box;
+}
+
+.ov-funnel-value {
+  grid-area: value;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+
+/* Health */
+.ov-health {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.ov-health li {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.ov-health-name {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.ov-health-reason {
+  grid-column: 2 / 4;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.ov-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.ov-dot-up {
+  background: #2e7d32;
+}
+
+.ov-dot-degraded {
+  background: #b26a00;
+}
+
+.ov-dot-down {
+  background: #c62828;
+}
+
+.ov-dot-unknown {
+  background: #757575;
+}
+
+/* Chart */
+.ov-chart {
+  position: relative;
+  height: 240px;
+}
+
+/* Needs attention */
+.ov-attention {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.ov-attention li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.ov-attention a {
+  color: #1565c0;
+}
+
+/* Admin live counters */
+.ov-counters {
+  margin-top: 20px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 16px 22px;
+}
+
+.ov-counters summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ov-counters-actions {
+  margin: 12px 0;
+}
+
+.ov-counters-actions button {
+  padding: 6px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.ov-counters-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ov-counters-block h4 {
+  margin: 0 0 8px;
+}
+
+.ov-counters-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.ov-counters-table th,
+.ov-counters-table td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid #f3f4f6;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.ov-counters-table th {
+  font-weight: 500;
+  color: #374151;
+  width: 45%;
+}

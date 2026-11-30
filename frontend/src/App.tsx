@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./components/AppLayout";
 import Investigations from "./pages/Investigations";
+import Overview from "./pages/Overview";
 
 function PlaceholderPage({ title }: { title: string }) {
   return (
@@ -16,7 +17,7 @@ export default function App() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<Navigate to="/overview" replace />} />
-        <Route path="/overview" element={<PlaceholderPage title="Overview" />} />
+        <Route path="/overview" element={<Overview />} />
         <Route path="/transactions" element={<PlaceholderPage title="Transactions" />} />
         <Route path="/investigations" element={<Investigations />} />
         <Route path="/review" element={<PlaceholderPage title="Review Queue" />} />
