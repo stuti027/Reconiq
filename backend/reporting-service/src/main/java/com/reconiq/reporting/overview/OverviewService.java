@@ -89,12 +89,12 @@ public class OverviewService {
 
         return new FunnelResponse(List.of(
                 new FunnelResponse.Stage("INGESTED", "Ingested", when(raw, ingestion::countEvents)),
-                new FunnelResponse.Stage("NORMALIZED", "Normalized", when(canonical, repository::countCanonical)),
-                new FunnelResponse.Stage("MATCHED", "Matched", Available.unavailable(PHASE3_RESULTS_NOT_STORED)),
-                new FunnelResponse.Stage("INVESTIGATED", "Sent to the agent", when(cases, repository::countCases)),
+                new FunnelResponse.Stage("NORMALIZED", "Canonical", when(canonical, repository::countCanonical)),
+                new FunnelResponse.Stage("MATCHED", "Matched / unmatched", Available.unavailable(PHASE3_RESULTS_NOT_STORED)),
+                new FunnelResponse.Stage("INVESTIGATED", "Investigated", when(cases, repository::countCases)),
                 new FunnelResponse.Stage("RESOLVED", "Resolved by agent",
                         when(cases, () -> repository.resultTotals().resolved())),
-                new FunnelResponse.Stage("CLOSED", "Closed", Available.unavailable(PHASE5_NOT_PERSISTED))));
+                new FunnelResponse.Stage("CLOSED", "Closed (Phase 5)", Available.unavailable(PHASE5_NOT_PERSISTED))));
     }
 
     /** Rate from 0 to 1, rounded to 4 decimals (contract 1.4). */

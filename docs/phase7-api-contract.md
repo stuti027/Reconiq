@@ -129,12 +129,12 @@ Stages in pipeline order:
 ```json
 {
   "stages": [
-    { "key": "INGESTED",     "label": "Ingested",          "count": 197 },
-    { "key": "NORMALIZED",   "label": "Normalized",        "count": 197 },
-    { "key": "MATCHED",      "label": "Matched",           "count": { "available": false, "reason": "PHASE3_RESULTS_NOT_STORED" } },
-    { "key": "INVESTIGATED", "label": "Sent to the agent", "count": 2 },
-    { "key": "RESOLVED",     "label": "Resolved by agent", "count": 2 },
-    { "key": "CLOSED",       "label": "Closed",            "count": { "available": false, "reason": "PHASE5_NOT_PERSISTED" } }
+    { "key": "INGESTED",     "label": "Ingested",            "count": 197 },
+    { "key": "NORMALIZED",   "label": "Canonical",           "count": 197 },
+    { "key": "MATCHED",      "label": "Matched / unmatched", "count": { "available": false, "reason": "PHASE3_RESULTS_NOT_STORED" } },
+    { "key": "INVESTIGATED", "label": "Investigated",        "count": 2 },
+    { "key": "RESOLVED",     "label": "Resolved by agent",   "count": 2 },
+    { "key": "CLOSED",       "label": "Closed (Phase 5)",    "count": { "available": false, "reason": "PHASE5_NOT_PERSISTED" } }
   ]
 }
 ```
