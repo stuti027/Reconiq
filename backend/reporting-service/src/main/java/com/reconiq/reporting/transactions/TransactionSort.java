@@ -41,8 +41,14 @@ public record TransactionSort(String column, boolean ascending) {
         return new TransactionSort(column, ascending);
     }
 
-    /** ORDER BY clause. Missing values last either way; event_id breaks ties so paging is stable. */
+    /**
+     * ORDER BY clause. Missing values last either way; event_id breaks ties so paging is stable.
+     * Amounts in different currencies can't be compared, so sorting by amount groups by currency first
+     * (alphabetical) and orders by amount within each currency.
+     */
     public String orderBy() {
-        return " ORDER BY " + COLUMNS.get(column) + (ascending ? " ASC" : " DESC") + " NULLS LAST, c.event_id ASC";
+        String direction = ascending ? " ASC" : " DESC";
+        String prefix = column.equals("amount") ? "c.amount_currency ASC NULLS LAST, " : "";
+        return " ORDER BY " + prefix + COLUMNS.get(column) + direction + " NULLS LAST, c.event_id ASC";
     }
 }

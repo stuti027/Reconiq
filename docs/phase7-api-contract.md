@@ -214,7 +214,7 @@ Query (all optional):
 | `from`, `to` | on `event_timestamp`; ISO-8601 instants; `from` must be before `to`, else 400 |
 | `q` | text contained in `event_id` or `transaction_id` (case-insensitive; `%` and `_` match literally; max 100 characters) |
 | `page`, `size` | see 1.5 |
-| `sort` | `<column>,<asc\|desc>`; columns: `eventTimestamp`, `amount`, `merchantId`, `source`, `canonicalStatus`. Default `eventTimestamp,desc`. Rows without a value come last; `event_id` breaks ties. Anything else is 400. |
+| `sort` | `<column>,<asc\|desc>`; columns: `eventTimestamp`, `amount`, `merchantId`, `source`, `canonicalStatus`. Default `eventTimestamp,desc`. Rows without a value come last; `event_id` breaks ties. `amount` groups by currency first (alphabetical), then orders by amount within each currency, because amounts in different currencies can't be compared. Anything else is 400. |
 
 Each item:
 ```json
