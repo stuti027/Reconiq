@@ -44,6 +44,37 @@ export function formatIstDateTime(iso: string): string {
   }).format(new Date(iso));
 }
 
+/**
+ * Money as text with the currency code and Indian grouping: ("1318161.98", "INR") -> "INR 13,18,161.98".
+ * Works on the string itself, so no digit is lost to floating point. Never adds currencies together.
+ */
+export function formatMoney(value: string, currency: string): string {
+  const negative = value.startsWith("-");
+  const [whole, fraction = "00"] = (negative ? value.slice(1) : value).split(".");
+  let grouped = whole;
+  if (whole.length > 3) {
+    const last3 = whole.slice(-3);
+    const rest = whole.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",");
+    grouped = `${rest},${last3}`;
+  }
+  return `${currency} ${negative ? "-" : ""}${grouped}.${fraction.padEnd(2, "0").slice(0, 2)}`;
+}
+
+/** Seconds (may have decimals) -> "2 s", "2.5 s", "0.35 s". */
+export function formatSeconds(seconds: number): string {
+  return `${Number(seconds.toFixed(2))} s`;
+}
+
+/** IST calendar day "2026-08-20" -> the UTC instant of its midnight in IST ("2026-08-19T18:30:00.000Z"). */
+export function istDayStart(day: string): string {
+  return new Date(`${day}T00:00:00+05:30`).toISOString();
+}
+
+/** The UTC instant of the midnight after the IST day: the exclusive end of that day. */
+export function istDayEnd(day: string): string {
+  return new Date(new Date(`${day}T00:00:00+05:30`).getTime() + 24 * 3600 * 1000).toISOString();
+}
+
 /** Seconds -> "9 min", "2 h 10 min", "45 s". */
 export function formatAge(seconds: number): string {
   if (seconds < 60) return `${seconds} s`;
