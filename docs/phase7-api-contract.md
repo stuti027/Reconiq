@@ -69,6 +69,7 @@ Request: `?page=0&size=25` (page starts at 0; `size` default 25, max 100).
 | 409 | Phase 5 says the case was already decided |
 | 422 | Phase 5 rejected the input (passed on as its message) |
 | 502 | A service this call depends on answered with an error |
+| 503 | The table this call needs doesn't exist yet (e.g. Phase 2 hasn't run) |
 | 504 | A service this call depends on didn't answer in time |
 
 ### 1.7 Who is calling (dev mode)
@@ -176,37 +177,44 @@ Stages in pipeline order:
 - `metrics` is that service's `/metrics` body, unchanged.
 - If a service doesn't answer, its entry is `{ "available": false, "reason": "SERVICE_DOWN" }`.
 
-### 2.6 `GET /api/reporting/transactions/stats?from&to` (7.2.1)
+### 2.6 `GET /api/reporting/transactions/stats` (7.2.1)
+Takes the same filters as 2.7 (`source`, `merchant`, `status`, `currency`, `from`, `to`, `q`), so the charts and the
+table always show the same rows. No paging or sort.
 ```json
 {
-  "bySource": [{ "key": "BANK", "count": 110 }],
-  "byCanonicalStatus": [{ "key": "COMPLETED", "count": 150 }],
+  "bySource": [{ "key": "PAYMENT_GATEWAY", "count": 106 }, { "key": "BANK", "count": 91 }],
+  "byCanonicalStatus": [{ "key": "COMPLETED", "count": 196 }, { "key": "FAILED", "count": 1 }],
   "amountByCurrency": [
-    { "currency": "INR", "count": 180, "total": { "value": "254300.50", "currency": "INR" } },
-    { "currency": "USD", "count": 3,   "total": { "value": "300.00",    "currency": "USD" } }
+    { "currency": "INR", "count": 195, "total": { "value": "1318161.98", "currency": "INR" } },
+    { "currency": "USD", "count": 1,   "total": { "value": "100.00",     "currency": "USD" } }
   ],
-  "withoutAmount": 2,
-  "topMerchants": [{ "key": "MER003", "count": 40 }],
-  "normalizationLatency": { "medianSeconds": 1, "maxSeconds": 4 }
+  "withoutAmount": 1,
+  "topMerchants": [{ "key": "MER002", "count": 24 }],
+  "normalizationLatency": { "medianSeconds": 2.0, "maxSeconds": 4.0 }
 }
 ```
-- `topMerchants`: at most 10.
-- `withoutAmount`: rows where `amount_value IS NULL` (left out of `amountByCurrency`).
-- `normalizationLatency`: `processed_at - ingested_at`, canonical joined to raw on `event_id`. It's an Unavailable (`NO_DATA_YET`) if no rows join.
+(These are the real values for the sample data.)
+- `topMerchants`: at most 10, rows without a merchant left out.
+- `amountByCurrency`: only rows with both an amount and a currency. `withoutAmount`: the rows left out (no amount or
+  no currency).
+- `normalizationLatency`: `processed_at - ingested_at` in seconds, **up to 3 decimals** (an exception to rule 1.2,
+  because real latencies are often below a second); canonical joined to raw on `event_id`. Unavailable:
+  `NO_DATA_YET` if no rows join, `SOURCE_NOT_READY` if Phase 1's table doesn't exist.
+- 503 if Phase 2's table doesn't exist yet (also 2.7, 2.8).
 
 ### 2.7 `GET /api/reporting/transactions` (7.2.1)
 Query (all optional):
 
 | Param | Meaning |
 |---|---|
-| `source` | `BANK`, `PAYMENT_GATEWAY`, ... (exact) |
+| `source` | `BANK`, `PAYMENT_GATEWAY`, ... (exact; case doesn't matter) |
 | `merchant` | `merchant_id` (exact) |
-| `status` | `canonical_status`: `COMPLETED`, `FAILED`, `PENDING`, `UNKNOWN` |
-| `currency` | `amount_currency` (exact) |
-| `from`, `to` | on `event_timestamp` |
-| `q` | text contained in `event_id` or `transaction_id` |
+| `status` | `canonical_status`: `COMPLETED`, `FAILED`, `PENDING`, `UNKNOWN` (case doesn't matter; anything else is 400) |
+| `currency` | `amount_currency` (exact; case doesn't matter) |
+| `from`, `to` | on `event_timestamp`; ISO-8601 instants; `from` must be before `to`, else 400 |
+| `q` | text contained in `event_id` or `transaction_id` (case-insensitive; `%` and `_` match literally; max 100 characters) |
 | `page`, `size` | see 1.5 |
-| `sort` | `<column>,<asc\|desc>`; columns: `eventTimestamp`, `amount`, `merchantId`, `source`, `canonicalStatus`. Default `eventTimestamp,desc`. Anything else is 400. |
+| `sort` | `<column>,<asc\|desc>`; columns: `eventTimestamp`, `amount`, `merchantId`, `source`, `canonicalStatus`. Default `eventTimestamp,desc`. Rows without a value come last; `event_id` breaks ties. Anything else is 400. |
 
 Each item:
 ```json
