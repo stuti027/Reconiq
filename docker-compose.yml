@@ -1,0 +1,21 @@
+# Phase 8.1: Keycloak only. The reconciliation service stays on host port 8080.
+#
+# TODO: Person A has not confirmed the Docker frontend URL. When it is agreed,
+# add that origin's redirect URI (and web origin) on the reconiq-dashboard
+# client in docker/keycloak/reconiq-realm.json. Today only http://localhost:5173
+# is allowed.
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: reconiq-keycloak
+    command: start-dev --import-realm
+    environment:
+      # Set these in a local .env. Do not commit that file.
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?set KEYCLOAK_ADMIN_USERNAME in .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_HTTP_PORT: 8080
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./docker/keycloak/reconiq-realm.json:/opt/keycloak/data/import/reconiq-realm.json:ro
