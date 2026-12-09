@@ -63,8 +63,8 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": [
-        "http://localhost:8080/login/oauth2/code/reconiq",
-        "http://127.0.0.1:8080/login/oauth2/code/reconiq"
+        "http://localhost:8092/login/oauth2/code/reconiq",
+        "http://127.0.0.1:8092/login/oauth2/code/reconiq"
       ],
       "webOrigins": [],
       "protocolMappers": [

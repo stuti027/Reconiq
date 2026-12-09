@@ -1,11 +1,11 @@
 server:
-  port: 8080
+  port: 8092
 
 spring:
   application:
-    name: reconciliation-service
+    name: governance-service
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:reconciliation}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:reconiq_db}
     username: ${POSTGRES_USER:}
     password: ${POSTGRES_PASSWORD:}
   jpa:

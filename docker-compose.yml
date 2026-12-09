@@ -1,4 +1,6 @@
-# Phase 8.1: Keycloak only. The reconciliation service stays on host port 8080.
+# Phase 8.2: Keycloak only. Governance listens on host port 8092.
+# The team Compose file is not in this worktree, so it is not reconstructed here.
+# Keycloak stays on host port 8180. Container port 8080 is Keycloak's own port.
 #
 # TODO: Person A has not confirmed the Docker frontend URL. When it is agreed,
 # add that origin's redirect URI (and web origin) on the reconiq-dashboard
