@@ -2,7 +2,7 @@ export function formatMoney(
   value: string | null | undefined,
   currency: string
 ): string {
-  if (value == null) return "—";
+  if (value == null) return "\u2014";
 
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -13,7 +13,7 @@ export function formatMoney(
 }
 
 export function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "—";
+  if (!value) return "\u2014";
 
   return new Intl.DateTimeFormat("en-IN", {
     dateStyle: "medium",
@@ -23,7 +23,7 @@ export function formatDateTime(value: string | null | undefined): string {
 }
 
 export function formatDuration(seconds: number | null | undefined): string {
-  if (seconds == null) return "—";
+  if (seconds == null) return "\u2014";
 
   if (seconds < 60) return `${seconds}s`;
 
