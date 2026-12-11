@@ -1,6 +1,7 @@
 package com.reconiq.reconciliation.auth;
 
 import com.reconiq.reconciliation.security.SecurityConfig;
+import com.reconiq.reconciliation.security.TokenRoles;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -8,7 +9,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
@@ -16,6 +16,8 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -49,17 +51,35 @@ class AuthorizationSubphaseTest {
     @Test
     void adminRoleCanAccessAdminEndpoint() throws Exception {
         mockMvc.perform(get("/api/admin/access")
-                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                        .with(jwt().authorities(TokenRoles.fromRoleNames(List.of("ADMIN")))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Admin access granted"));
     }
 
     @Test
-    void userWithoutAdminRoleCanStillReadOwnIdentity() throws Exception {
+    void reviewerCanReadIdentityButNotAdmin() throws Exception {
         mockMvc.perform(get("/api/auth/me")
-                        .with(jwt().jwt(token -> token.subject("user-1"))))
+                        .with(jwt().jwt(token -> token.subject("reviewer-1"))
+                                .authorities(TokenRoles.fromRoleNames(List.of("REVIEWER")))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.subject").value("user-1"));
+                .andExpect(jsonPath("$.subject").value("reviewer-1"));
+
+        mockMvc.perform(get("/api/admin/access")
+                        .with(jwt().authorities(TokenRoles.fromRoleNames(List.of("REVIEWER")))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void viewerWithNoRoleCanReadIdentityButNotAdmin() throws Exception {
+        mockMvc.perform(get("/api/auth/me")
+                        .with(jwt().jwt(token -> token.subject("viewer-1"))
+                                .authorities(TokenRoles.fromRoleNames(List.of()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subject").value("viewer-1"));
+
+        mockMvc.perform(get("/api/admin/access")
+                        .with(jwt().authorities(TokenRoles.fromRoleNames(List.of()))))
+                .andExpect(status().isForbidden());
     }
 
     @TestConfiguration
