@@ -26,6 +26,9 @@ The service starts without a database. Endpoints that query Postgres fail until 
 | `REPORTING_DB_USER` | `reconiq_reporting` | Read-only role |
 | `REPORTING_DB_PASSWORD` | `reporting_readonly_dev` | Its password (local development only) |
 | `PHASE2_URL`, `PHASE4_URL`, `PHASE5_URL` | `http://127.0.0.1:8090`, `:8000`, `:8085` | Services whose health and counters are shown |
+| `PHASE5_LIST_PATH` | `/api/v1/workflows` | Phase 5 workflow list path used by the review queue |
+| `PHASE8_URL` | `http://127.0.0.1:8092` | Governance service used when audit writes are enabled |
+| `REPORTING_AUDIT_ENABLED` | `false` | When true, a successful review action posts one Phase 8 system event |
 | `AUTH_MODE` | `dev` | `dev`: user from the `X-Dev-User: name|ROLE` header. `keycloak`: token login (part 8.8; not built yet, so the service won't start in this mode). |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Browser origins allowed to call the API (comma-separated) |
 

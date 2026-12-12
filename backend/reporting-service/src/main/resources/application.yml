@@ -23,6 +23,16 @@ reporting:
     phase2-url: ${PHASE2_URL:http://127.0.0.1:8090}
     phase4-url: ${PHASE4_URL:http://127.0.0.1:8000}
     phase5-url: ${PHASE5_URL:http://127.0.0.1:8085}
+    phase8-url: ${PHASE8_URL:http://127.0.0.1:8092}
+  phase5:
+    # Phase 5 currently has no list route. The path stays configurable so a later list endpoint can be used.
+    list-path: ${PHASE5_LIST_PATH:/api/v1/workflows}
+    list-state: ${PHASE5_LIST_STATE:PENDING_REVIEW}
+    connect-timeout-ms: ${PHASE5_CONNECT_TIMEOUT_MS:2000}
+    read-timeout-ms: ${PHASE5_READ_TIMEOUT_MS:5000}
+  audit:
+    # Phase 8.7 is not ready; keep system-event writes off until that part lands.
+    enabled: ${REPORTING_AUDIT_ENABLED:false}
 
 management:
   endpoints:
