@@ -1,5 +1,7 @@
 package com.reconiq.reconciliation.audit;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -19,6 +21,22 @@ public class AuditRecordSigner {
     private final PrivateKey privateKey;
     private final PublicKey publicKey;
 
+    /**
+     * Loads the configured persistent key. A new key is not generated when the service starts.
+     */
+    @Autowired
+    public AuditRecordSigner(
+            @Value("${audit.signing.private-key:}") String privateKey,
+            @Value("${audit.signing.public-key:}") String publicKey,
+            @Value("${audit.signing.private-key-path:}") String privateKeyPath,
+            @Value("${audit.signing.public-key-path:}") String publicKeyPath) {
+        this(AuditSigningKeyLoader.load(privateKey, publicKey, privateKeyPath, publicKeyPath));
+    }
+
+    /**
+     * Generates an ephemeral key pair for direct construction in unit tests.
+     * The Spring bean does not use this constructor.
+     */
     public AuditRecordSigner() {
         KeyPair keyPair = generateKeyPair();
         this.privateKey = keyPair.getPrivate();

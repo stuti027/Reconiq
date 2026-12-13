@@ -33,3 +33,10 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${OIDC_ISSUER_URI}
+
+audit:
+  signing:
+    private-key: ${AUDIT_SIGNING_PRIVATE_KEY:}
+    public-key: ${AUDIT_SIGNING_PUBLIC_KEY:}
+    private-key-path: ${AUDIT_SIGNING_PRIVATE_KEY_PATH:}
+    public-key-path: ${AUDIT_SIGNING_PUBLIC_KEY_PATH:}

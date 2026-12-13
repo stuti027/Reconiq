@@ -3,6 +3,7 @@ package com.reconiq.reconciliation.audit;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 @Service
 public class AuditService {
@@ -19,7 +20,7 @@ public class AuditService {
 
     public AuditRecord recordUserAction(String actor, String action) {
         AuditRecord record = new AuditRecord();
-        record.setOccurredAt(Instant.now());
+        record.setOccurredAt(persistedTimestamp());
         record.setEventType("USER");
         record.setActor(actor);
         record.setAction(action);
@@ -29,7 +30,7 @@ public class AuditService {
 
     public AuditRecord recordSystemEvent(String action, String source, String details) {
         AuditRecord record = new AuditRecord();
-        record.setOccurredAt(Instant.now());
+        record.setOccurredAt(persistedTimestamp());
         record.setEventType("SYSTEM");
         record.setAction(action);
         record.setSource(source);
@@ -47,7 +48,19 @@ public class AuditService {
     }
 
     private void protectRecord(AuditRecord record) {
+        if (record.getOccurredAt() != null) {
+            // Hash the microsecond value the timestamp column stores, so reload keeps the same Instant.toString().
+            record.setOccurredAt(record.getOccurredAt().truncatedTo(ChronoUnit.MICROS));
+        }
         record.setRecordHash(AuditRecordHasher.createHash(record));
         record.setRecordSignature(auditRecordSigner.signHash(record.getRecordHash()));
+    }
+
+    /**
+     * Database timestamp columns keep microseconds. Truncating before hashing makes
+     * Instant.toString() the same before and after persistence.
+     */
+    private static Instant persistedTimestamp() {
+        return Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 }

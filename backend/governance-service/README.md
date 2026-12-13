@@ -97,3 +97,65 @@ An empty match returns:
   "totalPages": 0
 }
 ```
+
+## Audit verification API (Phase 8.6)
+
+`POST /api/admin/audit/verify`
+
+ADMIN only. REVIEWER and other authenticated roles receive **403**. Unauthenticated callers receive **401**.
+
+The endpoint recomputes each record hash with `AuditRecordHasher` and verifies the stored signature with `AuditRecordSigner`. Records are checked in ascending `id` order. Verification does not change stored records.
+
+Successful verification:
+
+```json
+{
+  "checked": 25,
+  "passed": true,
+  "firstFailedId": null
+}
+```
+
+Failed verification:
+
+```json
+{
+  "checked": 25,
+  "passed": false,
+  "firstFailedId": 12
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `checked` | integer | Number of records examined. |
+| `passed` | boolean | `true` only when every checked record passes both hash and signature verification. |
+| `firstFailedId` | integer or null | Id of the first failing record in ascending id order, or `null` when all pass. |
+
+## Audit signing key
+
+Audit signatures use a persistent RSA key. The service does not generate a new signing key at startup.
+
+Configure one of:
+
+| Variable | Meaning |
+|---|---|
+| `AUDIT_SIGNING_PRIVATE_KEY_PATH` | Path to an unencrypted PKCS#8 PEM private key. PKCS#1 PEM is also accepted. |
+| `AUDIT_SIGNING_PRIVATE_KEY` | Inline private key PEM. Used when the path is empty. |
+| `AUDIT_SIGNING_PUBLIC_KEY_PATH` | Optional path to the matching X.509 public key. |
+| `AUDIT_SIGNING_PUBLIC_KEY` | Optional inline public key PEM. |
+
+When the public key is omitted, it is derived from the RSA private key. A path takes precedence over the matching inline value.
+
+Generate a key locally and keep the private key out of Git:
+
+```text
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out audit-signing-private.pem
+openssl pkey -in audit-signing-private.pem -pubout -out audit-signing-public.pem
+```
+
+Startup fails with a clear error when the key is missing or invalid. Keep the same key across restarts so previously signed records remain verifiable.
+
+Records signed with the earlier in-memory key cannot be verified after that process ended, because that key was never stored. Those records are left unchanged. Re-signing them would replace the original signature and is not done automatically.
+
+New records store `occurredAt` truncated to microseconds before hashing, which matches the timestamp precision kept by the database. Hashing still uses `Instant.toString()`, so existing records whose timestamp text is unchanged by persistence continue to verify. Records that were hashed from nanosecond timestamps and later reloaded cannot be recovered, because the original nanosecond value is not stored. Those hashes are not rewritten.

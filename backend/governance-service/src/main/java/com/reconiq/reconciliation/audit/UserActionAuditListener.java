@@ -70,6 +70,10 @@ public class UserActionAuditListener {
         if (lower.contains("/api/audit/system-events")) {
             return null;
         }
+        // Verification must not create audit records as a side effect.
+        if (lower.contains("/api/admin/audit/verify")) {
+            return null;
+        }
         if (hasSegment(lower, "approve")) {
             return "APPROVE";
         }
