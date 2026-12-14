@@ -28,10 +28,11 @@ public class AuditService {
         return auditRecordRepository.save(record);
     }
 
-    public AuditRecord recordSystemEvent(String action, String source, String details) {
+    public AuditRecord recordSystemEvent(String actor, String action, String source, String details) {
         AuditRecord record = new AuditRecord();
         record.setOccurredAt(persistedTimestamp());
         record.setEventType("SYSTEM");
+        record.setActor(actor);
         record.setAction(action);
         record.setSource(source);
         record.setDetails(details);

@@ -51,7 +51,7 @@ class AuditControllerTest {
         saved.setAction("MATCH_FAILED");
         saved.setSource("PHASE_3");
         saved.setDetails("transaction TXN00006");
-        when(auditService.recordSystemEvent("MATCH_FAILED", "PHASE_3", "transaction TXN00006"))
+        when(auditService.recordSystemEvent(null, "MATCH_FAILED", "PHASE_3", "transaction TXN00006"))
                 .thenReturn(saved);
 
         mockMvc.perform(post("/api/audit/system-events")
@@ -63,7 +63,43 @@ class AuditControllerTest {
                 .andExpect(jsonPath("$.action").value("MATCH_FAILED"))
                 .andExpect(jsonPath("$.source").value("PHASE_3"));
 
-        verify(auditService).recordSystemEvent("MATCH_FAILED", "PHASE_3", "transaction TXN00006");
+        verify(auditService).recordSystemEvent(null, "MATCH_FAILED", "PHASE_3", "transaction TXN00006");
+    }
+
+    @Test
+    void authenticatedCallerCanRecordSystemEventWithActor() throws Exception {
+        AuditRecord saved = new AuditRecord();
+        saved.setOccurredAt(Instant.parse("2026-09-06T10:00:00Z"));
+        saved.setEventType("SYSTEM");
+        saved.setActor("asha");
+        saved.setAction("APPROVE");
+        saved.setSource("reporting-service");
+        saved.setDetails("caseId=int-001; reviewer=asha");
+        when(auditService.recordSystemEvent(
+                "asha",
+                "APPROVE",
+                "reporting-service",
+                "caseId=int-001; reviewer=asha"))
+                .thenReturn(saved);
+
+        mockMvc.perform(post("/api/audit/system-events")
+                        .with(jwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"actor":"asha","action":"APPROVE","source":"reporting-service","details":"caseId=int-001; reviewer=asha"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eventType").value("SYSTEM"))
+                .andExpect(jsonPath("$.actor").value("asha"))
+                .andExpect(jsonPath("$.action").value("APPROVE"))
+                .andExpect(jsonPath("$.source").value("reporting-service"))
+                .andExpect(jsonPath("$.details").value("caseId=int-001; reviewer=asha"));
+
+        verify(auditService).recordSystemEvent(
+                "asha",
+                "APPROVE",
+                "reporting-service",
+                "caseId=int-001; reviewer=asha");
     }
 
     @TestConfiguration

@@ -87,7 +87,7 @@ class AuditIntegrityCorrectnessTest {
 
     @Test
     void recordStillVerifiesAfterSignerIsReconstructedWithTheSamePersistentKey() throws Exception {
-        AuditRecord saved = auditService.recordSystemEvent("MATCH_FAILED", "PHASE_3", "transaction TXN00006");
+        AuditRecord saved = auditService.recordSystemEvent(null, "MATCH_FAILED", "PHASE_3", "transaction TXN00006");
         Long id = saved.getId();
         entityManager.clear();
 

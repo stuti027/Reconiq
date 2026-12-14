@@ -19,6 +19,7 @@ public class AuditController {
     @PostMapping("/system-events")
     public ResponseEntity<AuditRecord> recordSystemEvent(@RequestBody SystemEventRequest request) {
         AuditRecord saved = auditService.recordSystemEvent(
+                request.actor,
                 request.action,
                 request.source,
                 request.details);
@@ -26,6 +27,7 @@ public class AuditController {
     }
 
     public static class SystemEventRequest {
+        public String actor;
         public String action;
         public String source;
         public String details;

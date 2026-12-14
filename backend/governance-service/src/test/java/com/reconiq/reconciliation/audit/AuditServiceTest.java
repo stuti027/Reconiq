@@ -38,6 +38,7 @@ class AuditServiceTest {
     @Test
     void savesSystemEvent() {
         AuditRecord saved = auditService.recordSystemEvent(
+                null,
                 "MATCH_FAILED",
                 "PHASE_3",
                 "transaction TXN00006");
@@ -50,6 +51,25 @@ class AuditServiceTest {
         assertNull(saved.getActor());
         assertStoredHashMatchesRecord(saved);
         assertStoredSignatureIsValid(saved);
+    }
+
+    @Test
+    void savesSystemEventWithActor() {
+        AuditRecord saved = auditService.recordSystemEvent(
+                "asha",
+                "APPROVE",
+                "reporting-service",
+                "caseId=int-001; reviewer=asha");
+
+        AuditRecord stored = auditRecordRepository.findById(saved.getId()).orElseThrow();
+        assertEquals("SYSTEM", stored.getEventType());
+        assertEquals("asha", stored.getActor());
+        assertEquals("APPROVE", stored.getAction());
+        assertEquals("reporting-service", stored.getSource());
+        assertEquals("caseId=int-001; reviewer=asha", stored.getDetails());
+        assertStoredHashMatchesRecord(stored);
+        assertStoredSignatureIsValid(stored);
+        assertTrue(stored.getRecordHash().equals(AuditRecordHasher.createHash(stored)));
     }
 
     @Test
