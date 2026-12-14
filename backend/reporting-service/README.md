@@ -31,7 +31,7 @@ The service always runs in UTC (`ReportingApplication.useUtc`); IST is applied e
 | `REPORTING_DB_PASSWORD` | `reporting_readonly_dev` | Its password (local development only) |
 | `PHASE2_URL`, `PHASE4_URL`, `PHASE5_URL` | `http://127.0.0.1:8090`, `:8000`, `:8085` | Services whose health and counters are shown |
 | `PHASE5_LIST_PATH` | `/api/v1/workflows` | Phase 5 workflow list path used by the review queue |
-| `PHASE8_URL` | `http://127.0.0.1:8092` | Governance service used when audit writes are enabled |
+| `PHASE8_URL` | `http://127.0.0.1:8092` | Governance service: the audit trail proxy (`/api/reporting/audit`, Page 5) and, when enabled, audit writes |
 | `REPORTING_AUDIT_ENABLED` | `false` | When true, a successful review action posts one Phase 8 system event |
 | `AUTH_MODE` | `dev` | `dev`: user from the `X-Dev-User: name|ROLE` header. `keycloak`: validate `Authorization: Bearer` JWTs. |
 | `OIDC_ISSUER_URI` | unset | Required when `AUTH_MODE=keycloak`. Keycloak issuer, for example `http://localhost:8180/realms/reconiq`. |
@@ -65,9 +65,10 @@ Use the Phase 8 realm `reconiq`. The dashboard client maps realm roles into the 
 |---|---|---|---|---|
 | `POST /api/reporting/review/**` | 403 | allowed | 403 | 401 |
 | `GET /api/reporting/runtime-counters` | 403 | 403 | allowed | 401 |
+| `/api/reporting/audit/**` | 403 | 403 | allowed | 401 |
 | Other `/api/reporting/**` endpoints | allowed | allowed | allowed | 401 |
 
-These rules are enforced by Spring Security. `GET /api/reporting/review/queue` and `GET /api/reporting/review/{caseId}/history` remain available to authenticated callers at the security layer; the review controller still limits those reads to `REVIEWER` and `ADMIN`.
+These rules are enforced by Spring Security, except the audit row, which `AuditService` enforces itself (in both modes, so a viewer gets 403 in dev mode too); governance-service then checks the forwarded token again. `GET /api/reporting/review/queue` and `GET /api/reporting/review/{caseId}/history` remain available to authenticated callers at the security layer; the review controller still limits those reads to `REVIEWER` and `ADMIN`.
 
 ## Code layout
 
@@ -89,6 +90,17 @@ docker exec -i reconiq-postgres psql -U reconiq_user -d reconiq_db < docker/post
 ```
 
 ## Docker
+
+The whole dashboard (this service + the frontend image) on top of the team stack, from the repo root:
+
+```
+docker compose -f docker-compose.yml -f ai-service/docker-compose.ai-service.yml -f docker-compose.phase7.yml up -d --build
+```
+
+Then open http://localhost:5173. Add `-f docker-compose.keycloak.yml` for the login server. Details in the comments of
+`docker-compose.phase7.yml`.
+
+This service alone:
 
 ```
 docker build -t reconiq/reporting-service backend/reporting-service
