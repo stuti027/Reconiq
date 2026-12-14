@@ -13,8 +13,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.reconiq.reporting.security.ReportingSecurityConfiguration;
+
 @WebMvcTest(ApiExceptionHandlerTest.ThrowingController.class)
-@Import({ApiExceptionHandler.class, ApiExceptionHandlerTest.ThrowingController.class})
+@Import({ApiExceptionHandler.class, ApiExceptionHandlerTest.ThrowingController.class, ReportingSecurityConfiguration.class})
 class ApiExceptionHandlerTest {
 
     @RestController

@@ -12,9 +12,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.reconiq.reporting.common.PingController;
+import com.reconiq.reporting.security.ReportingSecurityConfiguration;
 
 @WebMvcTest(PingController.class)
-@Import(CorsConfig.class)
+@Import({CorsConfig.class, ReportingSecurityConfiguration.class})
 class CorsConfigTest {
 
     @Autowired

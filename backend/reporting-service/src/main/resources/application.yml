@@ -12,9 +12,14 @@ spring:
     password: ${REPORTING_DB_PASSWORD:reporting_readonly_dev}
     hikari:
       read-only: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI:}
 
 reporting:
-  # dev = X-Dev-User header, everyone allowed; keycloak = token login (part 8.8).
+  # dev = X-Dev-User header. keycloak = validate bearer JWTs from OIDC_ISSUER_URI.
   auth-mode: ${AUTH_MODE:dev}
   cors:
     # Comma-separated list of browser origins allowed to call this API.
