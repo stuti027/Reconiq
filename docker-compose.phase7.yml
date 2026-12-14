@@ -1,0 +1,67 @@
+# Phase 7 (dashboard) on top of the team stack (part 7.7). An override file, like
+# ai-service/docker-compose.ai-service.yml: the team docker-compose.yml is not changed. From the repo root:
+#
+#   docker compose -f docker-compose.yml -f ai-service/docker-compose.ai-service.yml -f docker-compose.phase7.yml up -d --build
+#
+# Then open http://localhost:5173. The ai-service override is needed because it switches Postgres to the pgvector
+# image that Phase 4's tables need.
+#
+# Keycloak (login) is a separate override: add -f docker-compose.keycloak.yml (needs KEYCLOAK_ADMIN_* in .env).
+#
+# The read-only database role is created by docker/postgres/reporting-readonly.sql, which Postgres runs only on an
+# EMPTY data volume. On a volume that already exists, run it once by hand:
+#   docker exec -i reconiq-postgres psql -U reconiq_user -d reconiq_db < docker/postgres/reporting-readonly.sql
+
+services:
+  postgres:
+    volumes:
+      - ./docker/postgres/reporting-readonly.sql:/docker-entrypoint-initdb.d/zz-reporting-readonly.sql:ro
+
+  reporting-service:
+    build:
+      context: ./backend/reporting-service
+      dockerfile: Dockerfile
+    container_name: reconiq-reporting-service
+    environment:
+      REPORTING_DB_URL: jdbc:postgresql://postgres:5432/reconiq_db
+      REPORTING_DB_USER: reconiq_reporting
+      # Local development password, set by reporting-readonly.sql.
+      REPORTING_DB_PASSWORD: reporting_readonly_dev
+      AUTH_MODE: ${AUTH_MODE:-dev}
+      OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-}
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      # Other services by container name. A service that isn't running shows as DOWN on Page 1.
+      PHASE2_URL: http://normalization-service:8090
+      PHASE4_URL: http://reconiq-ai-service:8000
+      PHASE5_URL: http://resolution-service:8085
+      PHASE8_URL: http://governance-service:8092
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8095:8095"
+    networks:
+      - reconiq-net
+
+  dashboard:
+    build:
+      context: ./frontend
+      dockerfile: DockerFile
+      args:
+        # The address the browser uses to reach reporting-service, so the host port, not the container name.
+        VITE_API_URL: http://localhost:8095
+        VITE_AUTH_MODE: ${VITE_AUTH_MODE:-dev}
+        VITE_AUDIT_SOURCE: ${VITE_AUDIT_SOURCE:-mock}
+    container_name: reconiq-dashboard
+    depends_on:
+      - reporting-service
+    # Published on 5173, the origin Keycloak's realm already allows (same as the Vite dev server).
+    ports:
+      - "5173:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - reconiq-net
