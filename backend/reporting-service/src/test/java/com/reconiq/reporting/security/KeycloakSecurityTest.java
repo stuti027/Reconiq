@@ -21,9 +21,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -31,16 +28,14 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.reconiq.reporting.health.HealthService;
 import com.reconiq.reporting.investigations.InvestigationRepository;
 import com.reconiq.reporting.review.Phase5Client;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(KeycloakSecurityTest.RuntimeCountersProbe.class)
 @TestPropertySource(properties = {
         "reporting.auth-mode=keycloak",
         "OIDC_ISSUER_URI=http://127.0.0.1:9"
@@ -62,9 +57,14 @@ class KeycloakSecurityTest {
     @MockitoBean
     private InvestigationRepository investigations;
 
+    // The real /runtime-counters controller (part 7.1.2) is used; only its service is mocked, so no service is called.
+    @MockitoBean
+    private HealthService health;
+
     @BeforeEach
     void tokens() {
         when(jwtDecoder.decode(anyString())).thenAnswer(invocation -> decode(invocation.getArgument(0)));
+        when(health.runtimeCounters()).thenReturn(Map.of("status", "ok"));
     }
 
     @Test
@@ -231,27 +231,5 @@ class KeycloakSecurityTest {
                 .issuedAt(Instant.parse("2026-09-06T10:00:00Z"))
                 .expiresAt(Instant.parse("2026-09-06T11:00:00Z"))
                 .build();
-    }
-
-    /**
-     * The runtime-counters route is defined by the Phase 7 contract and is not implemented yet.
-     * This probe lets authorization be checked on that exact path.
-     */
-    @TestConfiguration
-    static class RuntimeCountersProbe {
-
-        @Bean
-        RuntimeCountersProbeController runtimeCountersProbeController() {
-            return new RuntimeCountersProbeController();
-        }
-    }
-
-    @RestController
-    static class RuntimeCountersProbeController {
-
-        @GetMapping("/api/reporting/runtime-counters")
-        Map<String, String> counters() {
-            return Map.of("status", "ok");
-        }
     }
 }
