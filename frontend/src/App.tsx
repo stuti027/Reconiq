@@ -3,6 +3,7 @@ import { AppLayout } from "./components/AppLayout";
 import Investigations from "./pages/Investigations";
 import Overview from "./pages/Overview";
 import Transactions from "./pages/Transactions";
+import Audit from "./pages/Audit";
 
 function PlaceholderPage({ title }: { title: string }) {
   return (
@@ -22,7 +23,7 @@ export default function App() {
         <Route path="/transactions" element={<Transactions />} />
         <Route path="/investigations" element={<Investigations />} />
         <Route path="/review" element={<PlaceholderPage title="Review Queue" />} />
-        <Route path="/audit" element={<PlaceholderPage title="Audit Trail" />} />
+        <Route path="/audit" element={<Audit />} />
       </Route>
 
       <Route path="/login" element={<PlaceholderPage title="Login" />} />
