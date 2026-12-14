@@ -21,13 +21,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.reconiq.reporting.common.ApiExceptionHandler;
+import com.reconiq.reporting.security.ReportingSecurityConfiguration;
 import com.reconiq.reporting.common.Available;
 import com.reconiq.reporting.common.PageParams;
 import com.reconiq.reporting.common.PageResult;
 import com.reconiq.reporting.common.UnavailableReason;
 
 @WebMvcTest(InvestigationsController.class)
-@Import(ApiExceptionHandler.class)
+@Import({ApiExceptionHandler.class, ReportingSecurityConfiguration.class})
 class InvestigationsControllerTest {
 
     @Autowired

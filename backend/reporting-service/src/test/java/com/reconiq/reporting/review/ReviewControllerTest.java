@@ -34,13 +34,14 @@ import com.reconiq.reporting.common.ApiExceptionHandler;
 import com.reconiq.reporting.common.ConflictException;
 import com.reconiq.reporting.common.UnprocessableException;
 import com.reconiq.reporting.config.DevHeaderCurrentUser;
+import com.reconiq.reporting.security.ReportingSecurityConfiguration;
 import com.reconiq.reporting.investigations.EvidenceView;
 import com.reconiq.reporting.investigations.InvestigationDetail;
 import com.reconiq.reporting.investigations.InvestigationRepository;
 import com.reconiq.reporting.investigations.StoredResult;
 
 @WebMvcTest(ReviewController.class)
-@Import({ApiExceptionHandler.class, DevHeaderCurrentUser.class, ReviewService.class})
+@Import({ApiExceptionHandler.class, DevHeaderCurrentUser.class, ReviewService.class, ReportingSecurityConfiguration.class})
 class ReviewControllerTest {
 
     @Autowired

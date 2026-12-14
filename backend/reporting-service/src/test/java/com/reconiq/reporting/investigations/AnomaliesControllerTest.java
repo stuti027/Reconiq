@@ -13,9 +13,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.reconiq.reporting.common.ApiExceptionHandler;
+import com.reconiq.reporting.security.ReportingSecurityConfiguration;
 
 @WebMvcTest(AnomaliesController.class)
-@Import(ApiExceptionHandler.class)
+@Import({ApiExceptionHandler.class, ReportingSecurityConfiguration.class})
 class AnomaliesControllerTest {
 
     @Autowired
