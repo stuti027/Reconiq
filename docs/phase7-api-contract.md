@@ -272,6 +272,25 @@ Until Phase 3 stores results:
 ```
 The available shape is written in 7.6.1, once Phase 3's results table exists.
 
+### 2.10 Audit trail: `/api/reporting/audit` (7.3.1, Admin only)
+A proxy to Person B's governance-service (Phase 8, `PHASE8_URL`, default `http://127.0.0.1:8092`), so the dashboard
+keeps one API origin and governance-service needs no CORS setup. The caller's `Authorization` header is passed on
+unchanged, so governance-service checks the real user's token too. Non-admins get 403 here before it is called.
+
+| Endpoint | Passes on to | Returns |
+|---|---|---|
+| `GET /api/reporting/audit?from&to&eventType&actor&source&page&size` | `GET /api/admin/audit` (only these 7 parameters) | Governance-service's page unchanged (section 4) |
+| `POST /api/reporting/audit/verify` | `POST /api/admin/audit/verify` | `{ "checked": 25, "passed": true, "firstFailedId": null }` |
+| `GET /api/reporting/audit/summary` | pages through `GET /api/admin/audit` (100 a page, at most 2000 records) | `{ "total": 128, "approvals": 4, "rejections": 1, "countedRecords": 128, "lastOccurredAt": "2026-12-14T05:11:00Z" }` |
+
+- `summary` exists because governance-service has no per-action count. `approvals` / `rejections` count records with
+  `action` `APPROVE` / `REJECT` among the newest `countedRecords` (all of them while `total` is at most 2000).
+  `lastOccurredAt` is `null` for an empty trail.
+- Errors: governance 400 -> 400 with its message; 401 -> 401 "Sign in to see the audit trail"; 403 -> 403; other
+  statuses -> 502; not running -> 502; no answer in 5 s -> 504.
+- In `AUTH_MODE=dev` there is no token, so governance-service answers 401 until login (7.10) is wired. The page uses a
+  mock with the same shapes until then (`VITE_AUDIT_SOURCE=api` switches to this endpoint).
+
 ---
 
 ## 3. Endpoints (Person B)
@@ -375,10 +394,10 @@ Request bodies (the reviewer is **never** in the body; it comes from the logged-
 
 ---
 
-## 4. Phase 8 endpoints used by the frontend (Person B)
+## 4. Phase 8 endpoints (Person B, governance-service on 8092)
 
 | Endpoint | Part | Shape |
 |---|---|---|
-| `GET /api/auth/me` | 8.3 | `{ "subject", "issuer", "authType", "username", "roles": ["REVIEWER"] }` |
-| `GET /api/admin/audit?from&to&eventType&actor&source&page&size` | 8.5 | Paged list (1.5). Item shape: Person B sends it on Sat 5 Dec. |
-| `POST /api/admin/audit/verify` | 8.6 | `{ "checked": 120, "passed": 120, "firstFailedId": null }` |
+| `GET /api/auth/me` | 8.3 | Built (14 Dec): `{ "authType", "subject", "issuer" }`. The plan's `username` and `roles` are not returned yet; the login wiring (7.10) needs them. |
+| `GET /api/admin/audit?from&to&eventType&actor&source&page&size` | 8.5 | `{items, page, size, total, totalRecords, totalPages}`, newest first; item `{id, occurredAt, eventType (USER/SYSTEM), actor?, action, source?, details?}` (`?` = may be null). Full rules: `backend/governance-service/README.md`. |
+| `POST /api/admin/audit/verify` | 8.6 | `{ "checked": 120, "passed": true, "firstFailedId": null }`: `passed` is a boolean; records checked in ascending id order. |
