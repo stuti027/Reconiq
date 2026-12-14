@@ -12,9 +12,14 @@ spring:
     password: ${REPORTING_DB_PASSWORD:reporting_readonly_dev}
     hikari:
       read-only: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI:}
 
 reporting:
-  # dev = X-Dev-User header, everyone allowed; keycloak = token login (part 8.8).
+  # dev = X-Dev-User header. keycloak = validate bearer JWTs from OIDC_ISSUER_URI.
   auth-mode: ${AUTH_MODE:dev}
   cors:
     # Comma-separated list of browser origins allowed to call this API.
@@ -23,6 +28,16 @@ reporting:
     phase2-url: ${PHASE2_URL:http://127.0.0.1:8090}
     phase4-url: ${PHASE4_URL:http://127.0.0.1:8000}
     phase5-url: ${PHASE5_URL:http://127.0.0.1:8085}
+    phase8-url: ${PHASE8_URL:http://127.0.0.1:8092}
+  phase5:
+    # Phase 5 currently has no list route. The path stays configurable so a later list endpoint can be used.
+    list-path: ${PHASE5_LIST_PATH:/api/v1/workflows}
+    list-state: ${PHASE5_LIST_STATE:PENDING_REVIEW}
+    connect-timeout-ms: ${PHASE5_CONNECT_TIMEOUT_MS:2000}
+    read-timeout-ms: ${PHASE5_READ_TIMEOUT_MS:5000}
+  audit:
+    # Phase 8.7 is not ready; keep system-event writes off until that part lands.
+    enabled: ${REPORTING_AUDIT_ENABLED:false}
 
 management:
   endpoints:
