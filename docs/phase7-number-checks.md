@@ -18,7 +18,6 @@ Limits, stated plainly:
 Re-run (PowerShell, from the repo root, with the dev database and the service running):
 
 ```
-
 powershell -ExecutionPolicy Bypass -File docs\phase7-number-checks.ps1 -Api http://localhost:8095
 ```
 
