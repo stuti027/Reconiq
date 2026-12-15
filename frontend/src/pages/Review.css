@@ -1,0 +1,166 @@
+.rv-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.rv-header h1 {
+  margin: 0;
+}
+
+.rv-header p {
+  margin: 6px 0 0;
+}
+
+.rv-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.rv-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-bottom: 16px;
+  padding: 16px 20px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.rv-limits h2,
+.rv-limits dl {
+  width: 100%;
+  margin: 0;
+}
+
+.rv-limits h2 {
+  font-size: 15px;
+}
+
+.rv-limits dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.rv-limits div {
+  display: grid;
+  gap: 4px;
+}
+
+.rv-limits dt {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.rv-limits dd {
+  margin: 0;
+  font-family: "Manrope", sans-serif;
+  font-size: 20px;
+}
+
+.rv-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.rv-panel {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.rv-panel h2,
+.rv-panel h3 {
+  font-family: "Manrope", sans-serif;
+  margin: 0 0 12px;
+}
+
+.rv-panel h3 {
+  margin-top: 20px;
+  font-size: 15px;
+}
+
+.rv-selected {
+  background: #eef2ff;
+}
+
+.rv-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.rv-actions label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.rv-actions select,
+.rv-actions textarea {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font: inherit;
+  color: #111827;
+}
+
+.rv-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rv-danger {
+  border: none;
+  background: #b91c1c;
+  color: #fff;
+}
+
+.rv-banner,
+.rv-success {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.rv-banner {
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.rv-success {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.rv-muted {
+  color: #6b7280;
+}
+
+@media (max-width: 1000px) {
+  .rv-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .rv-header,
+  .rv-buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
