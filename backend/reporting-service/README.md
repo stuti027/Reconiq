@@ -30,7 +30,7 @@ The service always runs in UTC (`ReportingApplication.useUtc`); IST is applied e
 | `REPORTING_DB_USER` | `reconiq_reporting` | Read-only role |
 | `REPORTING_DB_PASSWORD` | `reporting_readonly_dev` | Its password (local development only) |
 | `PHASE2_URL`, `PHASE4_URL`, `PHASE5_URL` | `http://127.0.0.1:8090`, `:8000`, `:8085` | Services whose health and counters are shown |
-| `PHASE5_LIST_PATH` | `/api/v1/workflows` | Phase 5 workflow list path used by the review queue |
+| `PHASE5_LIST_PATH` | `/api/v1/workflows` | Phase 5 workflow list path used by the review queue. Phase 5 has no collection route yet, so the queue answers `PHASE5_LIST_MISSING`. Switch-on steps: [`docs/phase7-6.3-review-queue.md`](../../docs/phase7-6.3-review-queue.md) |
 | `PHASE8_URL` | `http://127.0.0.1:8092` | Governance service: the audit trail proxy (`/api/reporting/audit`, Page 5) and, when enabled, audit writes |
 | `REPORTING_AUDIT_ENABLED` | `false` | When true, a successful review action posts one Phase 8 system event |
 | `AUTH_MODE` | `dev` | `dev`: user from the `X-Dev-User: name|ROLE` header. `keycloak`: validate `Authorization: Bearer` JWTs. |

@@ -36,9 +36,15 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : "Request failed";
 }
 
+function unavailableCopy(reason: string): string {
+  const text = reasonText(reason);
+  if (!text || text === reason) return reason;
+  return `${text} (${reason})`;
+}
+
 function tile(value: Maybe<number> | undefined, format: (n: number) => string) {
   if (!value) return { value: "...", subtitle: undefined as string | undefined };
-  if (isUnavailable(value)) return { value: NOT_AVAILABLE, subtitle: reasonText(value.reason) };
+  if (isUnavailable(value)) return { value: NOT_AVAILABLE, subtitle: unavailableCopy(value.reason) };
   return { value: format(value), subtitle: undefined as string | undefined };
 }
 
@@ -169,7 +175,7 @@ function ReviewBody() {
   const autoResolved = tile(kpis?.autoResolved, formatCount);
   const decided =
     kpis && isUnavailable(kpis.approved)
-      ? { value: NOT_AVAILABLE, subtitle: reasonText(kpis.approved.reason) }
+      ? { value: NOT_AVAILABLE, subtitle: unavailableCopy(kpis.approved.reason) }
       : kpis && !isUnavailable(kpis.approved) && !isUnavailable(kpis.rejected)
         ? { value: `${formatCount(kpis.approved)} / ${formatCount(kpis.rejected)}`, subtitle: "approved / rejected" }
         : { value: "...", subtitle: undefined as string | undefined };
@@ -224,10 +230,10 @@ function ReviewBody() {
       {success && <p className="rv-success">{success}</p>}
       {queueError && <EmptyState title="Can't load the review queue" message={queueError} />}
       {unavailableQueue && (
-        <EmptyState title="Review queue unavailable" message={reasonText(queue.reason)} />
+        <EmptyState title="Review queue unavailable" message={unavailableCopy(queue.reason)} />
       )}
 
-      <div className="rv-layout">
+      {!unavailableQueue && <div className="rv-layout">
         <section className="rv-panel" aria-label="Pending cases">
           <h2>Pending cases</h2>
           {queueLoading && <p className="rv-muted">Loading cases…</p>}
@@ -410,7 +416,7 @@ function ReviewBody() {
             </>
           )}
         </section>
-      </div>
+      </div>}
     </div>
   );
 }
