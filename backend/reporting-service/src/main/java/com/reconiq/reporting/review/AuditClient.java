@@ -7,11 +7,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 /**
- * Optional Phase 8 system-event write. Disabled until Phase 8.7 is ready.
+ * Optional Phase 8 system-event write.
  * A failed audit write is logged and does not undo a successful review action.
  */
 @Component
@@ -41,19 +44,40 @@ public class AuditClient {
             return;
         }
         Map<String, Object> body = new LinkedHashMap<>();
+        body.put("actor", reviewer);
         body.put("action", action);
         body.put("source", "reporting-service");
         body.put("details", "caseId=" + caseId + "; reviewer=" + reviewer);
         try {
-            restClient.post()
+            RestClient.RequestBodySpec request = restClient.post()
                     .uri(phase8Url + "/api/audit/system-events")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(body)
+                    .contentType(MediaType.APPLICATION_JSON);
+            String bearer = verifiedBearerToken();
+            if (bearer != null) {
+                request = request.header("Authorization", "Bearer " + bearer);
+            }
+            request.body(body)
                     .retrieve()
                     .toBodilessEntity();
         } catch (RuntimeException e) {
-            log.warn("Phase 8 audit write failed after a successful review action", e);
+            log.warn("Phase 8 audit write failed after a successful review action");
         }
+    }
+
+    /**
+     * Forwards only the JWT already verified by Spring Security.
+     * Request bodies and caller-supplied headers are not used as the token source.
+     */
+    static String verifiedBearerToken() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication) || !authentication.isAuthenticated()) {
+            return null;
+        }
+        String token = jwtAuthentication.getToken().getTokenValue();
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        return token;
     }
 
     private static String trimTrailingSlash(String url) {
