@@ -6,6 +6,7 @@ import com.reconiq.resolution.port.CasePersistencePort;
 import com.reconiq.resolution.port.CaseSnapshot;
 import com.reconiq.resolution.port.CaseState;
 import com.reconiq.resolution.workflow.CaseNotFoundException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,10 +24,9 @@ public class CaseService {
     }
 
     public CaseSnapshot createCase(CreateCaseRequest request) {
+
         if (casePersistencePort.findById(request.caseId()).isPresent()) {
-            throw new IllegalArgumentException(
-                    "Case " + request.caseId() + " already exists"
-            );
+            throw new CaseAlreadyExistsException(request.caseId());
         }
 
         CaseSnapshot snapshot = new CaseSnapshot(
@@ -37,7 +37,11 @@ public class CaseService {
                 request.anomalyScore()
         );
 
-        return casePersistencePort.save(snapshot);
+        try {
+            return casePersistencePort.save(snapshot);
+        } catch (DataIntegrityViolationException exception) {
+            throw new CaseAlreadyExistsException(request.caseId());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -62,6 +66,7 @@ public class CaseService {
 
         return casePersistencePort.save(updated);
     }
+
     @Transactional(readOnly = true)
     public java.util.List<CaseSnapshot> getAllCases() {
         return casePersistencePort.findAll();

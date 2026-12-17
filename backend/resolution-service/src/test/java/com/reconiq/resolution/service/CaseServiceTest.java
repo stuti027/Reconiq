@@ -46,7 +46,7 @@ class CaseServiceTest {
         caseService.createCase(createRequest("CASE-001"));
 
         assertThrows(
-                IllegalArgumentException.class,
+                CaseAlreadyExistsException.class,
                 () -> caseService.createCase(createRequest("CASE-001"))
         );
     }
