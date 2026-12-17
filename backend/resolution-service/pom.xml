@@ -21,7 +21,7 @@
         <java.version>17</java.version>
     </properties>
 
-    
+
     <dependencies>
         <!-- REST APIs -->
         <dependency>
