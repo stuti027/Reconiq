@@ -218,6 +218,16 @@ class ResolutionRuleEngineTest {
             cases.put(snapshot.caseId(), snapshot);
             return snapshot;
         }
+
+        @Override
+        public void deleteById(String caseId) {
+            cases.remove(caseId);
+        }
+
+        @Override
+        public List<CaseSnapshot> findAll() {
+            return List.copyOf(cases.values());
+        }
     }
 
     private static final class InMemoryHistory implements ResolutionHistoryPort {

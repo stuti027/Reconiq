@@ -72,6 +72,21 @@ class ReconciliationProcessorTest {
     }
 
     @Test
+    void shouldNotProcessAnAlreadyReconciledEventAgain() {
+        CanonicalTransactionRecord bank = transaction(
+                "event-already-matched",
+                "TXN-ALREADY-MATCHED",
+                "BANK",
+                "REF-ALREADY-MATCHED",
+                "500.00");
+        state.markReconciled(bank.getEventId());
+
+        List<MatchingResult> results = processor.process(bank, state);
+
+        assertEquals(0, results.size());
+    }
+
+    @Test
     void shouldDetectDuplicateFromSameSource() {
 
         CanonicalTransactionRecord first = transaction(

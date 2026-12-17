@@ -22,10 +22,39 @@ public class MatchResultRepository {
             ON CONFLICT DO NOTHING
             """;
 
+    private static final String DELETE_STALE_NO_MATCH_SQL = """
+            DELETE FROM reconciliation.match_results
+            WHERE status = 'UNMATCHED'
+              AND match_strategy = 'NO_MATCH'
+              AND (gateway_event_id = ? OR bank_event_id = ?)
+            """;
+
+    private static final String SUCCESSFUL_EVENT_IDS_SQL = """
+            SELECT gateway_event_id AS event_id
+            FROM reconciliation.match_results
+            WHERE status IN ('MATCHED', 'MATCHED_WITH_DIFFERENCE', 'DUPLICATE')
+              AND gateway_event_id IS NOT NULL
+            UNION
+            SELECT bank_event_id AS event_id
+            FROM reconciliation.match_results
+            WHERE status IN ('MATCHED', 'MATCHED_WITH_DIFFERENCE', 'DUPLICATE')
+              AND bank_event_id IS NOT NULL
+            """;
+
     private final JdbcTemplate jdbcTemplate;
 
     public MatchResultRepository(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    /** PostgreSQL is the source of truth for whether an event was reconciled. */
+    public java.util.Set<String> getSuccessfullyReconciledEventIds() {
+        return new java.util.HashSet<>(
+                jdbcTemplate.query(
+                        SUCCESSFUL_EVENT_IDS_SQL,
+                        (rs, rowNum) -> rs.getString("event_id")
+                )
+        );
     }
 
     public void saveResults(
@@ -62,6 +91,22 @@ public class MatchResultRepository {
                 String bankEventId = resolveEventId(
                         bankEventIds, pair[1], "bank");
 
+                if (isSuccessfulStatus(result.getStatus())) {
+                    // A transaction may first be recorded as NO_MATCH while its
+                    // counterparty has not arrived. Remove that provisional row
+                    // once the real match is established.
+                    if (gatewayEventId != null) {
+                        jdbcTemplate.update(
+                                DELETE_STALE_NO_MATCH_SQL,
+                                gatewayEventId, gatewayEventId);
+                    }
+                    if (bankEventId != null) {
+                        jdbcTemplate.update(
+                                DELETE_STALE_NO_MATCH_SQL,
+                                bankEventId, bankEventId);
+                    }
+                }
+
                 jdbcTemplate.update(
                         INSERT_SQL,
                         gatewayEventId,
@@ -71,6 +116,12 @@ public class MatchResultRepository {
                 );
             }
         }
+    }
+
+    private static boolean isSuccessfulStatus(String status) {
+        return "MATCHED".equals(status)
+                || "MATCHED_WITH_DIFFERENCE".equals(status)
+                || "DUPLICATE".equals(status);
     }
 
     private void saveDuplicateResult(
@@ -117,6 +168,15 @@ public class MatchResultRepository {
                 .orElseThrow(() -> new IllegalStateException(
                         "Cannot resolve the existing event for duplicate transaction "
                                 + result.getBankTransactionId()));
+
+        jdbcTemplate.update(
+                DELETE_STALE_NO_MATCH_SQL,
+                currentTransaction.getEventId(),
+                currentTransaction.getEventId());
+        jdbcTemplate.update(
+                DELETE_STALE_NO_MATCH_SQL,
+                duplicateEventId,
+                duplicateEventId);
 
         saveSingleSideResult(
                 isGateway ? currentTransaction.getEventId() : null,

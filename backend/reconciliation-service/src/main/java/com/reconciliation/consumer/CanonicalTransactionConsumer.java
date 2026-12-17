@@ -52,6 +52,10 @@ public class CanonicalTransactionConsumer {
             return;
         }
 
+        // Persist the Phase 2 canonical event first. This makes the event
+        // available to subsequent records and keeps retries idempotent.
+        matchingStateService.addTransaction(transaction);
+
         MatchingState state = matchingStateService.getState();
 
         List<MatchingResult> results =
@@ -77,6 +81,5 @@ public class CanonicalTransactionConsumer {
             );
         }
 
-        matchingStateService.addTransaction(transaction);
     }
 }
