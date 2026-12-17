@@ -7,6 +7,7 @@ import com.reconiq.resolution.port.ResolutionHistoryPort;
 import com.reconiq.resolution.port.TransitionRecord;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.util.Objects;
@@ -24,8 +25,13 @@ public class StateTransitionEngine {
     public StateTransitionEngine(
             CasePersistencePort casePersistencePort,
             ResolutionHistoryPort resolutionHistoryPort) {
-        this(casePersistencePort, resolutionHistoryPort, new CaseStateMachine(), new WorkflowValidator(),
-                Clock.systemUTC());
+        this(
+                casePersistencePort,
+                resolutionHistoryPort,
+                new CaseStateMachine(),
+                new WorkflowValidator(),
+                Clock.systemUTC()
+        );
     }
 
     StateTransitionEngine(
@@ -41,37 +47,70 @@ public class StateTransitionEngine {
         this.clock = Objects.requireNonNull(clock);
     }
 
-    public CaseSnapshot transition(String caseId, WorkflowTransition transition) {
+    @Transactional
+    public CaseSnapshot transition(
+            String caseId,
+            WorkflowTransition transition) {
         return transition(caseId, transition, null);
     }
 
-    public CaseSnapshot transition(CaseSnapshot initialSnapshot, WorkflowTransition transition) {
-        Objects.requireNonNull(initialSnapshot, "initialSnapshot must not be null");
-        return transition(initialSnapshot.caseId(), transition, initialSnapshot);
+    @Transactional
+    public CaseSnapshot transition(
+            CaseSnapshot initialSnapshot,
+            WorkflowTransition transition) {
+        Objects.requireNonNull(
+                initialSnapshot,
+                "initialSnapshot must not be null"
+        );
+
+        return transition(
+                initialSnapshot.caseId(),
+                transition,
+                initialSnapshot
+        );
     }
 
     private CaseSnapshot transition(
             String caseId,
             WorkflowTransition transition,
             CaseSnapshot initialSnapshot) {
+
         Objects.requireNonNull(caseId, "caseId must not be null");
         Objects.requireNonNull(transition, "transition must not be null");
 
         var persistedSnapshot = casePersistencePort.findById(caseId);
-        CaseSnapshot currentSnapshot = persistedSnapshot.orElse(initialSnapshot);
+
+        CaseSnapshot currentSnapshot =
+                persistedSnapshot.orElse(initialSnapshot);
+
         if (currentSnapshot == null) {
-            throw new WorkflowValidationException("Case " + caseId + " does not exist");
-        }
-        if (!caseId.equals(currentSnapshot.caseId())) {
-            throw new WorkflowValidationException("Initial snapshot caseId does not match " + caseId);
-        }
-        if (persistedSnapshot.isEmpty()
-                && currentSnapshot.state() != transition.targetState()) {
-            throw new WorkflowValidationException("Initial snapshot state must match the target state");
+            throw new WorkflowValidationException(
+                    "Case " + caseId + " does not exist"
+            );
         }
 
-        CaseState fromState = persistedSnapshot.map(CaseSnapshot::state).orElse(null);
-        caseStateMachine.validateTransition(fromState, transition.targetState());
+        if (!caseId.equals(currentSnapshot.caseId())) {
+            throw new WorkflowValidationException(
+                    "Initial snapshot caseId does not match " + caseId
+            );
+        }
+
+        if (persistedSnapshot.isEmpty()
+                && currentSnapshot.state() != transition.targetState()) {
+            throw new WorkflowValidationException(
+                    "Initial snapshot state must match the target state"
+            );
+        }
+
+        CaseState fromState = persistedSnapshot
+                .map(CaseSnapshot::state)
+                .orElse(null);
+
+        caseStateMachine.validateTransition(
+                fromState,
+                transition.targetState()
+        );
+
         workflowValidator.validate(transition);
 
         CaseSnapshot updatedSnapshot = new CaseSnapshot(
@@ -79,16 +118,24 @@ public class StateTransitionEngine {
                 transition.targetState(),
                 currentSnapshot.transactionIds(),
                 currentSnapshot.discrepancyAmount(),
-                currentSnapshot.anomalyScore());
-        CaseSnapshot savedSnapshot = casePersistencePort.save(updatedSnapshot);
-        resolutionHistoryPort.recordTransition(new TransitionRecord(
-                caseId,
-                fromState,
-                transition.targetState(),
-                transition.action(),
-                transition.actor(),
-                transition.reason(),
-                clock.instant()));
+                currentSnapshot.anomalyScore()
+        );
+
+        CaseSnapshot savedSnapshot =
+                casePersistencePort.save(updatedSnapshot);
+
+        resolutionHistoryPort.recordTransition(
+                new TransitionRecord(
+                        caseId,
+                        fromState,
+                        transition.targetState(),
+                        transition.action(),
+                        transition.actor(),
+                        transition.reason(),
+                        clock.instant()
+                )
+        );
+
         return savedSnapshot;
     }
 }

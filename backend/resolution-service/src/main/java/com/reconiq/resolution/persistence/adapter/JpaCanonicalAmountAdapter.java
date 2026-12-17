@@ -1,11 +1,10 @@
 package com.reconiq.resolution.persistence.adapter;
 
 import com.reconiq.resolution.port.CanonicalAmountPort;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import java.math.BigDecimal;
 import java.util.HashSet;
@@ -44,7 +43,7 @@ public class JpaCanonicalAmountAdapter implements CanonicalAmountPort {
         );
 
         String sql = """
-                SELECT event_id, transaction_id, amount_value, amount_currency
+                SELECT event_id, source, amount_value, amount_currency
                 FROM normalization.canonical_transactions
                 WHERE event_id IN (%s)
                 """.formatted(placeholders);
@@ -59,65 +58,49 @@ public class JpaCanonicalAmountAdapter implements CanonicalAmountPort {
             return Optional.empty();
         }
 
-        // Group reported amounts by underlying transaction ID.
-        Map<String, List<AmountRecord>> groupedAmounts = new TreeMap<>();
+        // Aggregate amounts separately for each source.
+        Map<String, BigDecimal> sourceTotals = new TreeMap<>();
+        Set<String> currencies = new HashSet<>();
 
         for (Map<String, Object> row : rows) {
 
-            String transactionId = (String) row.get("transaction_id");
+            String source = (String) row.get("source");
             String currency = (String) row.get("amount_currency");
             BigDecimal amount = (BigDecimal) row.get("amount_value");
 
-            if (transactionId == null
+            if (source == null
                     || currency == null
                     || amount == null) {
                 return Optional.empty();
             }
 
-            groupedAmounts.computeIfAbsent(
-                    transactionId,
-                    ignored -> new java.util.ArrayList<>()
-            ).add(new AmountRecord(amount, currency));
+            sourceTotals.merge(source, amount, BigDecimal::add);
+            currencies.add(currency);
         }
 
-        BigDecimal totalDiscrepancy = BigDecimal.ZERO;
-
-        for (List<AmountRecord> amounts : groupedAmounts.values()) {
-
-            Set<String> currencies = new HashSet<>();
-
-            for (AmountRecord record : amounts) {
-                currencies.add(record.currency());
-            }
-
-            // Never compare or aggregate different currencies.
-            if (currencies.size() != 1) {
-                return Optional.empty();
-            }
-
-            BigDecimal minimum = amounts.get(0).amount();
-            BigDecimal maximum = amounts.get(0).amount();
-
-            for (AmountRecord record : amounts) {
-                if (record.amount().compareTo(minimum) < 0) {
-                    minimum = record.amount();
-                }
-
-                if (record.amount().compareTo(maximum) > 0) {
-                    maximum = record.amount();
-                }
-            }
-
-            totalDiscrepancy = totalDiscrepancy.add(
-                    maximum.subtract(minimum)
-            );
+        // Amounts from different currencies cannot be compared.
+        if (currencies.size() != 1 || sourceTotals.size() < 2) {
+            return Optional.empty();
         }
 
-        return Optional.of(totalDiscrepancy);
-    }
+        BigDecimal minimum = null;
+        BigDecimal maximum = null;
 
-    private record AmountRecord(
-            BigDecimal amount,
-            String currency) {
+        for (BigDecimal total : sourceTotals.values()) {
+
+            if (minimum == null || total.compareTo(minimum) < 0) {
+                minimum = total;
+            }
+
+            if (maximum == null || total.compareTo(maximum) > 0) {
+                maximum = total;
+            }
+        }
+
+        if (minimum == null || maximum == null) {
+            return Optional.empty();
+        }
+
+        return Optional.of(maximum.subtract(minimum));
     }
 }
