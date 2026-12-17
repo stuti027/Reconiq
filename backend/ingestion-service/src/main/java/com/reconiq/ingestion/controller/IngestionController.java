@@ -50,8 +50,8 @@ public class IngestionController {
                     .amountCurrency(txn != null && txn.amount() != null ? txn.amount().currency() : null)
                     .status(txn != null ? txn.status() : "UNKNOWN")
                     .transactionType(txn != null ? txn.transactionType() : "UNKNOWN")
-                    .merchantId(txn != null ? txn.merchantId() : "UNKNOWN")
-                    .customerId(txn != null ? txn.customerId() : "UNKNOWN")
+                    .merchantId(txn != null && txn.merchantId() != null ? txn.merchantId() : "UNKNOWN")
+                    .customerId(txn != null && txn.customerId() != null ? txn.customerId() : "UNKNOWN")
                     .description(txn != null ? txn.description() : null)
                     .rawPayload(objectMapper.writeValueAsString(event))
                     .build();
