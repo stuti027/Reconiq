@@ -3,16 +3,20 @@ package com.reconciliation.service;
 import com.reconciliation.model.CanonicalTransactionRecord;
 import com.reconciliation.model.MatchingState;
 import com.reconciliation.repository.RedisMatchingStateRepository;
+import com.reconciliation.repository.MatchResultRepository;
 import org.springframework.stereotype.Service;
 
 @Service
 public class MatchingStateService {
 
     private final RedisMatchingStateRepository repository;
+    private final MatchResultRepository matchResultRepository;
 
     public MatchingStateService(
-            RedisMatchingStateRepository repository) {
+            RedisMatchingStateRepository repository,
+            MatchResultRepository matchResultRepository) {
         this.repository = repository;
+        this.matchResultRepository = matchResultRepository;
     }
 
     public void addTransaction(
@@ -50,9 +54,13 @@ public class MatchingStateService {
             state.addBankTransaction(transaction);
         }
 
-        for (String eventId :
-                repository.getReconciledEventIds()) {
+        // Redis is a cache only. Older runs may have left stale IDs in its
+        // reconciled set, so rebuild the set from persisted successful results.
+        java.util.Set<String> reconciledIds =
+                matchResultRepository.getSuccessfullyReconciledEventIds();
+        repository.replaceReconciledEventIds(reconciledIds);
 
+        for (String eventId : reconciledIds) {
             state.markReconciled(eventId);
         }
 

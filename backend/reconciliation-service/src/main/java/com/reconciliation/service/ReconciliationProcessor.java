@@ -31,6 +31,12 @@ public class ReconciliationProcessor {
             return results;
         }
 
+        // Kafka may redeliver a record. Do not create another result for an
+        // event that PostgreSQL already records as successfully reconciled.
+        if (state.isReconciled(transaction.getEventId())) {
+            return results;
+        }
+
         /*
          * Step 1:
          * Check for duplicates within the SAME source.

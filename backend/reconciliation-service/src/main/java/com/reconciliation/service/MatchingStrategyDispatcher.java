@@ -76,8 +76,10 @@ public class MatchingStrategyDispatcher {
             );
         }
 
-        // 4. Exact match
-        if (hasAmount(gateway, bank)
+        // 4. Exact match: the business transaction ID and all payment
+        // attributes agree across both source systems.
+        if (sameTransactionId(gateway, bank)
+                && hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameAmount(gateway, bank)
                 && sameCurrency(gateway, bank)
@@ -97,8 +99,11 @@ public class MatchingStrategyDispatcher {
             );
         }
 
-        // 5. One-to-one match
-        if (hasAmount(gateway, bank)
+        // 5. One-to-one match: the gateway and bank use different local
+        // transaction IDs, but identify the same payment by reference,
+        // amount, currency, and event-time window.
+        if (!sameTransactionId(gateway, bank)
+                && hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameAmount(gateway, bank)
                 && sameCurrency(gateway, bank)
