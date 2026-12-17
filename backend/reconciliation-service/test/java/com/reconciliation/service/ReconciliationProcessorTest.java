@@ -73,15 +73,19 @@ class ReconciliationProcessorTest {
 
     @Test
     void shouldNotProcessAnAlreadyReconciledEventAgain() {
+
         CanonicalTransactionRecord bank = transaction(
                 "event-already-matched",
                 "TXN-ALREADY-MATCHED",
                 "BANK",
                 "REF-ALREADY-MATCHED",
-                "500.00");
+                "500.00"
+        );
+
         state.markReconciled(bank.getEventId());
 
-        List<MatchingResult> results = processor.process(bank, state);
+        List<MatchingResult> results =
+                processor.process(bank, state);
 
         assertEquals(0, results.size());
     }
@@ -112,6 +116,94 @@ class ReconciliationProcessorTest {
 
         assertFalse(results.isEmpty());
         assertEquals("DUPLICATE", results.get(0).getStatus());
+    }
+
+    @Test
+    void shouldDetectDuplicateWhenReferenceKeyMatches() {
+
+        CanonicalTransactionRecord first = transaction(
+                "event-reference-key-001",
+                "TXN-REF-001",
+                "PAYMENT_GATEWAY",
+                "PAY-2026082277881",
+                "500.00"
+        );
+
+        CanonicalTransactionRecord duplicate = transaction(
+                "event-reference-key-002",
+                "TXN-REF-002",
+                "PAYMENT_GATEWAY",
+                "PAY2026082277881",
+                "500.00"
+        );
+
+        first.setReferenceKey("PAY2026082277881");
+        duplicate.setReferenceKey("PAY2026082277881");
+
+        state.addGatewayTransaction(first);
+
+        List<MatchingResult> results =
+                processor.process(duplicate, state);
+
+        assertFalse(results.isEmpty());
+        assertEquals("DUPLICATE", results.get(0).getStatus());
+        assertEquals(
+                "Duplicate reference key",
+                results.get(0).getDiscrepancyDetails()
+        );
+    }
+
+    @Test
+    void shouldFallBackToOneToOneWhenGroupedSettlementDoesNotMatch() {
+
+        CanonicalTransactionRecord gateway = transaction(
+                "event-gateway-grouped",
+                "TXN-GROUPED",
+                "PAYMENT_GATEWAY",
+                "REF-GROUPED",
+                "1000.00"
+        );
+
+        CanonicalTransactionRecord matchingBank = transaction(
+                "event-bank-matching",
+                "TXN-GROUPED",
+                "BANK",
+                "REF-GROUPED",
+                "1000.00"
+        );
+
+        CanonicalTransactionRecord extraBank = transaction(
+                "event-bank-extra",
+                "TXN-EXTRA",
+                "BANK",
+                "REF-EXTRA",
+                "500.00"
+        );
+
+        gateway.setSettlementId("SETTLE-GROUPED");
+        matchingBank.setSettlementId("SETTLE-GROUPED");
+        extraBank.setSettlementId("SETTLE-GROUPED");
+
+        state.addBankTransaction(matchingBank);
+        state.addBankTransaction(extraBank);
+
+        List<MatchingResult> results =
+                processor.process(gateway, state);
+
+        assertFalse(results.isEmpty());
+        assertEquals("MATCHED", results.get(0).getStatus());
+        assertEquals(
+                "TXN-GROUPED",
+                results.get(0).getGatewayTransactionId()
+        );
+        assertEquals(
+                "TXN-GROUPED",
+                results.get(0).getBankTransactionId()
+        );
+
+        assertEquals(true, state.isReconciled(gateway.getEventId()));
+        assertEquals(true, state.isReconciled(matchingBank.getEventId()));
+        assertEquals(false, state.isReconciled(extraBank.getEventId()));
     }
 
     private CanonicalTransactionRecord transaction(

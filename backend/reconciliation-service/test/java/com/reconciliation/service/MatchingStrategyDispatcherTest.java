@@ -295,6 +295,8 @@ class MatchingStrategyDispatcherTest {
                 dispatcher.match(gateway, bank);
 
         assertNotNull(result);
+        assertEquals("MATCHED_WITH_DIFFERENCE", result.getStatus());
+        assertEquals("PARTIAL_AMOUNT", result.getMatchingStrategy());
     }
 
     @Test

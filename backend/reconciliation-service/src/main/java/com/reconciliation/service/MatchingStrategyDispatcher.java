@@ -76,8 +76,7 @@ public class MatchingStrategyDispatcher {
             );
         }
 
-        // 4. Exact match: the business transaction ID and all payment
-        // attributes agree across both source systems.
+        // 4. Exact match
         if (sameTransactionId(gateway, bank)
                 && hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
@@ -99,9 +98,7 @@ public class MatchingStrategyDispatcher {
             );
         }
 
-        // 5. One-to-one match: the gateway and bank use different local
-        // transaction IDs, but identify the same payment by reference,
-        // amount, currency, and event-time window.
+        // 5. One-to-one match
         if (!sameTransactionId(gateway, bank)
                 && hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
@@ -130,11 +127,13 @@ public class MatchingStrategyDispatcher {
             }
         }
 
-        // 6. Time-window match
+        // 6. Time-window match.
+        // Only use this strategy when timestamps are actually
+        // within the configured time window.
         if (hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameCurrency(gateway, bank)
-                && hasTimestamps(gateway, bank)) {
+                && timestampsWithinWindow(gateway, bank)) {
 
             return matchingEngine.timeWindowMatch(
                     gateway.getTransactionId(),
@@ -150,7 +149,9 @@ public class MatchingStrategyDispatcher {
             );
         }
 
-        // 7. Partial amount match
+        // 7. Partial amount match.
+        // This can now run when timestamps are outside the
+        // time window, or when timestamps are unavailable.
         if (hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameCurrency(gateway, bank)

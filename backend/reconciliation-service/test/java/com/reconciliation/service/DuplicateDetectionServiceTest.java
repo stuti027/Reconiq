@@ -92,7 +92,10 @@ class DuplicateDetectionServiceTest {
         );
 
         assertEquals("UNMATCHED", result.getStatus());
-        assertEquals("No duplicate detected", result.getDiscrepancyDetails());
+        assertEquals(
+                "No duplicate detected",
+                result.getDiscrepancyDetails()
+        );
     }
 
     @Test
@@ -106,6 +109,29 @@ class DuplicateDetectionServiceTest {
         );
 
         assertEquals("UNMATCHED", result.getStatus());
-        assertEquals("No duplicate detected", result.getDiscrepancyDetails());
+        assertEquals(
+                "No duplicate detected",
+                result.getDiscrepancyDetails()
+        );
+    }
+
+    @Test
+    void shouldDetectDuplicateWhenReferenceKeyMatches() {
+
+        MatchingResult result = matchingService.checkDuplicate(
+                "TXN00001",
+                "PAY-2026082277881",
+                "PAY2026082277881",
+                "TXN00099",
+                "DIFFERENT-REF",
+                "PAY2026082277881"
+        );
+
+        assertEquals("DUPLICATE", result.getStatus());
+        assertEquals("DUPLICATE", result.getMatchingStrategy());
+        assertEquals(
+                "Duplicate reference key",
+                result.getDiscrepancyDetails()
+        );
     }
 }
