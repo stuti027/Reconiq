@@ -31,19 +31,15 @@ public class ReconciliationProcessor {
             return results;
         }
 
+        // Kafka may redeliver a record. Do not create another result for an
+        // event that PostgreSQL already records as successfully reconciled.
+        if (state.isReconciled(transaction.getEventId())) {
+            return results;
+        }
+
         /*
          * Step 1:
          * Check for duplicates within the SAME source.
-         *
-         * A gateway transaction is compared only with previous
-         * gateway transactions.
-         *
-         * A bank transaction is compared only with previous
-         * bank transactions.
-         *
-         * Gateway and bank records are intentionally not checked
-         * against each other here because they are expected to
-         * represent the same business transaction.
          */
         MatchingResult duplicateResult =
                 findDuplicate(transaction, state);
@@ -75,6 +71,10 @@ public class ReconciliationProcessor {
          * This handles:
          * - 1:N
          * - N:1
+         *
+         * Only a successful grouped match should stop processing.
+         * An unsuccessful grouped attempt must fall back to pairwise
+         * matching because an individual candidate may still match.
          */
         MatchingResult groupedResult =
                 processGroupedMatch(
@@ -83,19 +83,17 @@ public class ReconciliationProcessor {
                         state
                 );
 
-        if (groupedResult != null) {
+        if (groupedResult != null &&
+                isSuccessful(groupedResult)) {
 
             results.add(groupedResult);
 
-            if (isSuccessful(groupedResult)) {
-
-                markReconciled(
-                        transaction,
-                        candidates,
-                        groupedResult,
-                        state
-                );
-            }
+            markReconciled(
+                    transaction,
+                    candidates,
+                    groupedResult,
+                    state
+            );
 
             return results;
         }
@@ -153,30 +151,32 @@ public class ReconciliationProcessor {
         }
 
         if (results.isEmpty()) {
-                String transactionId = transaction.getTransactionId();
 
-                String gatewayTransactionId =
-                        "PAYMENT_GATEWAY".equals(transaction.getSource())
-                                ? transactionId
-                                : null;
+            String transactionId =
+                    transaction.getTransactionId();
 
-                String bankTransactionId =
-                        "BANK".equals(transaction.getSource())
-                                ? transactionId
-                                : null;
+            String gatewayTransactionId =
+                    "PAYMENT_GATEWAY".equals(transaction.getSource())
+                            ? transactionId
+                            : null;
 
-                results.add(new MatchingResult(
-                        "UNMATCHED",
-                        gatewayTransactionId,
-                        bankTransactionId,
-                        "NO_MATCH",
-                        0.0,
-                        0,
-                        "No matching transaction found"
-                ));
-                }
+            String bankTransactionId =
+                    "BANK".equals(transaction.getSource())
+                            ? transactionId
+                            : null;
 
-                return results;
+            results.add(new MatchingResult(
+                    "UNMATCHED",
+                    gatewayTransactionId,
+                    bankTransactionId,
+                    "NO_MATCH",
+                    0.0,
+                    0,
+                    "No matching transaction found"
+            ));
+        }
+
+        return results;
     }
 
     private MatchingResult findDuplicate(
@@ -219,8 +219,10 @@ public class ReconciliationProcessor {
                     matchingEngine.duplicateCheck(
                             transaction.getTransactionId(),
                             transaction.getReferenceId(),
+                            transaction.getReferenceKey(),
                             existing.getTransactionId(),
-                            existing.getReferenceId()
+                            existing.getReferenceId(),
+                            existing.getReferenceKey()
                     );
 
             if (result != null &&

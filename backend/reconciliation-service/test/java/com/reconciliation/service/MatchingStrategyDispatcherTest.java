@@ -49,6 +49,22 @@ class MatchingStrategyDispatcherTest {
     }
 
     @Test
+    void shouldUseOneToOneWhenSourceTransactionIdsDiffer() {
+        CanonicalTransactionRecord gateway = transaction(
+                "GATEWAY-1TO1", "GW-TXN-101", "PAYMENT_GATEWAY",
+                "REF-1TO1", "REF1TO1", "1250.50", "USD");
+        CanonicalTransactionRecord bank = transaction(
+                "BANK-1TO1", "BANK-TXN-101", "BANK",
+                "REF-1TO1", "REF1TO1", "1250.50", "USD");
+
+        MatchingResult result = dispatcher.match(gateway, bank);
+
+        assertNotNull(result);
+        assertEquals("MATCHED", result.getStatus());
+        assertEquals("1_TO_1", result.getMatchingStrategy());
+    }
+
+    @Test
     void shouldUseTimeWindowWhenAmountDiffers() {
 
         CanonicalTransactionRecord gateway =
@@ -279,6 +295,8 @@ class MatchingStrategyDispatcherTest {
                 dispatcher.match(gateway, bank);
 
         assertNotNull(result);
+        assertEquals("MATCHED_WITH_DIFFERENCE", result.getStatus());
+        assertEquals("PARTIAL_AMOUNT", result.getMatchingStrategy());
     }
 
     @Test

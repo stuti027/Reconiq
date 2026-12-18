@@ -223,6 +223,17 @@ public class RedisMatchingStateRepository {
                 : ids;
     }
 
+    /** Replaces the cached reconciled IDs with the authoritative set from PostgreSQL. */
+    public void replaceReconciledEventIds(Set<String> eventIds) {
+        redisTemplate.delete(RECONCILED_KEY);
+        if (eventIds != null && !eventIds.isEmpty()) {
+            redisTemplate.opsForSet().add(
+                    RECONCILED_KEY,
+                    eventIds.toArray(String[]::new)
+            );
+        }
+    }
+
     public boolean isReconciled(String eventId) {
 
         if (eventId == null || eventId.isBlank()) {

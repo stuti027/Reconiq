@@ -1,0 +1,79 @@
+package com.reconiq.resolution.service;
+
+import com.reconiq.resolution.api.dto.CreateCaseRequest;
+import com.reconiq.resolution.api.dto.UpdateCaseRequest;
+import com.reconiq.resolution.port.CasePersistencePort;
+import com.reconiq.resolution.port.CaseSnapshot;
+import com.reconiq.resolution.port.CaseState;
+import com.reconiq.resolution.workflow.CaseNotFoundException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Objects;
+
+@Service
+@Transactional
+public class CaseService {
+
+    private final CasePersistencePort casePersistencePort;
+
+    public CaseService(CasePersistencePort casePersistencePort) {
+        this.casePersistencePort =
+                Objects.requireNonNull(casePersistencePort);
+    }
+
+    public CaseSnapshot createCase(CreateCaseRequest request) {
+
+        if (casePersistencePort.findById(request.caseId()).isPresent()) {
+            throw new CaseAlreadyExistsException(request.caseId());
+        }
+
+        CaseSnapshot snapshot = new CaseSnapshot(
+                request.caseId(),
+                CaseState.OPEN,
+                request.transactionIds(),
+                request.discrepancyAmount(),
+                request.anomalyScore()
+        );
+
+        try {
+            return casePersistencePort.save(snapshot);
+        } catch (DataIntegrityViolationException exception) {
+            throw new CaseAlreadyExistsException(request.caseId());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public CaseSnapshot getCase(String caseId) {
+        return casePersistencePort.findById(caseId)
+                .orElseThrow(() -> new CaseNotFoundException(caseId));
+    }
+
+    public CaseSnapshot updateCase(
+            String caseId,
+            UpdateCaseRequest request) {
+
+        CaseSnapshot existing = getCase(caseId);
+
+        CaseSnapshot updated = new CaseSnapshot(
+                existing.caseId(),
+                existing.state(),
+                request.transactionIds(),
+                request.discrepancyAmount(),
+                request.anomalyScore()
+        );
+
+        return casePersistencePort.save(updated);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<CaseSnapshot> getAllCases() {
+        return casePersistencePort.findAll();
+    }
+
+    public void deleteCase(String caseId) {
+        getCase(caseId);
+        casePersistencePort.deleteById(caseId);
+    }
+}
