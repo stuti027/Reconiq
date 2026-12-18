@@ -131,11 +131,11 @@ schema-not-found error.
 **Locally, without Docker:**
 ```bash
 mvn package
-java -Duser.timezone=UTC -jar target/normalization-service-<version>.jar
+java -jar target/normalization-service-<version>.jar
 ```
-The `-Duser.timezone=UTC` flag matters: a JVM whose host reports a legacy time zone name (e.g. the
-JDK's `Asia/Calcutta` instead of `Asia/Kolkata`) will fail to connect to Postgres without it. The
-Docker image below sets this automatically; a plain `java -jar` run does not.
+The service sets its own time zone to UTC at startup (`NormalizationApp.main`), so it runs the same
+from `java -jar`, an IDE or Docker. Without this, a host that reports a legacy time zone name (e.g. the
+JDK's `Asia/Calcutta` instead of `Asia/Kolkata`) fails to connect to Postgres.
 
 **With Docker** (image build is optional; the JAR runs directly with `java -jar` day to day):
 ```bash
