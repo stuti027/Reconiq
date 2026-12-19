@@ -76,7 +76,7 @@ public class ResolutionRuleEngine {
                         "No canonical discrepancy amount found for case " + result.caseId()));
 
         boolean withinAmountLimit = discrepancyAmount.compareTo(maxAutoResolveAmount) <= 0;
-        boolean withinAnomalyLimit = snapshot.anomalyScore().compareTo(maxAnomalyScore) <= 0;
+        boolean withinAnomalyLimit = snapshot.anomalyScore().compareTo(maxAnomalyScore) < 0;
         boolean canAutoResolve = result.status() == InvestigationResultPayload.Status.RESOLVED
                 && !result.citedEvidence().isEmpty()
                 && withinAmountLimit

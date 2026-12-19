@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ResolutionRuleEngineTest {
 
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("10.00");
-    private static final BigDecimal MAX_ANOMALY = new BigDecimal("0.75");
+    private static final BigDecimal MAX_ANOMALY = new BigDecimal("0.70");
 
     @Test
     void autoResolvesLowVarianceResultsAndSelectsActionFromRootCause() {
@@ -74,6 +74,16 @@ class ResolutionRuleEngineTest {
     @Test
     void escalatesResultsAboveTheAnomalyScoreLimit() {
         TestContext context = new TestContext(CaseState.INVESTIGATING, "1.00", "0.76");
+
+        ResolutionRuleResult result = context.engine.process(resolvedResult("case-1", "Duplicate transaction"));
+
+        assertThat(result.finalState()).isEqualTo(CaseState.PENDING_REVIEW);
+        assertThat(result.actionExecution().action()).isEqualTo(ResolutionAction.MANUAL_ESCALATION);
+    }
+
+    @Test
+    void escalatesAtTheInclusiveAnomalyThreshold() {
+        TestContext context = new TestContext(CaseState.INVESTIGATING, "1.00", "0.70");
 
         ResolutionRuleResult result = context.engine.process(resolvedResult("case-1", "Duplicate transaction"));
 

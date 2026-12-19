@@ -7,9 +7,11 @@ import com.reconiq.resolution.port.CaseSnapshot;
 import com.reconiq.resolution.port.CaseState;
 import com.reconiq.resolution.workflow.CaseNotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.Objects;
 
 @Service
@@ -17,10 +19,15 @@ import java.util.Objects;
 public class CaseService {
 
     private final CasePersistencePort casePersistencePort;
+    private final AnomalyScoringClient anomalyScoringClient;
 
-    public CaseService(CasePersistencePort casePersistencePort) {
+    @Autowired
+    public CaseService(
+            CasePersistencePort casePersistencePort,
+            AnomalyScoringClient anomalyScoringClient) {
         this.casePersistencePort =
                 Objects.requireNonNull(casePersistencePort);
+        this.anomalyScoringClient = Objects.requireNonNull(anomalyScoringClient);
     }
 
     public CaseSnapshot createCase(CreateCaseRequest request) {
@@ -29,12 +36,20 @@ public class CaseService {
             throw new CaseAlreadyExistsException(request.caseId());
         }
 
+        BigDecimal anomalyScore = request.anomalyScore() == null
+                ? BigDecimal.ONE
+                : request.anomalyScore();
+        if (request.anomalyFeatures() != null) {
+            anomalyScore = anomalyScoringClient.score(request.anomalyFeatures())
+                    .orElse(BigDecimal.ONE);
+        }
+
         CaseSnapshot snapshot = new CaseSnapshot(
                 request.caseId(),
                 CaseState.OPEN,
                 request.transactionIds(),
                 request.discrepancyAmount(),
-                request.anomalyScore()
+                anomalyScore
         );
 
         try {
