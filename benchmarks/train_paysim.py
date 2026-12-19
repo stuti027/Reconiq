@@ -244,7 +244,7 @@ def stratified_indices(
     selected_count = min(sample_size, count)
     if selected_count == count:
         return np.arange(count)
-    _, indices = train_test_split(
+    indices, _ = train_test_split(
         np.arange(count),
         train_size=selected_count,
         stratify=np.asarray(type_codes),

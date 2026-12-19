@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 class CaseServiceTest {
 
@@ -25,7 +26,7 @@ class CaseServiceTest {
     @BeforeEach
     void setUp() {
         persistencePort = new InMemoryCasePersistencePort();
-        caseService = new CaseService(persistencePort);
+        caseService = new CaseService(persistencePort, mock(AnomalyScoringClient.class));
     }
 
     @Test
@@ -129,7 +130,8 @@ class CaseServiceTest {
                 caseId,
                 List.of("EVENT-001", "EVENT-002"),
                 new BigDecimal("150.00"),
-                new BigDecimal("0.85")
+                new BigDecimal("0.85"),
+                null
         );
     }
 
