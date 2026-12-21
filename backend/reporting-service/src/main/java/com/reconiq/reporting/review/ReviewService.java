@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -37,16 +38,19 @@ public class ReviewService {
     private final InvestigationRepository investigations;
     private final AuditClient audit;
     private final ObjectMapper mapper;
+    private final String pendingState;
 
     public ReviewService(
             Phase5Client phase5,
             InvestigationRepository investigations,
             AuditClient audit,
-            ObjectMapper mapper) {
+            ObjectMapper mapper,
+            @Value("${reporting.phase5.list-state:PENDING_REVIEW}") String pendingState) {
         this.phase5 = phase5;
         this.investigations = investigations;
         this.audit = audit;
         this.mapper = mapper;
+        this.pendingState = pendingState;
     }
 
     public Object queue(PageParams page) {
@@ -60,6 +64,10 @@ public class ReviewService {
         boolean alreadyPaged = body != null && body.isObject() && body.has("items") && body.has("total");
         List<Map<String, Object>> enriched = new ArrayList<>();
         for (JsonNode workflow : workflows) {
+            // Phase 5's GET /api/v1/cases returns every case and ignores ?state=, so keep only the waiting ones.
+            if (!alreadyPaged && !isPending(workflow)) {
+                continue;
+            }
             enriched.add(enrich(workflow));
         }
         if (!alreadyPaged) {
@@ -123,9 +131,15 @@ public class ReviewService {
             }
         }
         if (!item.containsKey("waitingSeconds")) {
-            Long waiting = waitingSecondsOf(workflow);
-            if (waiting != null) {
-                item.put("waitingSeconds", waiting);
+            Instant since = timestampOf(workflow);
+            if (since == null) {
+                since = pendingSinceFromHistory(caseId);
+                if (since != null) {
+                    item.put("pendingSince", since.toString());
+                }
+            }
+            if (since != null) {
+                item.put("waitingSeconds", Math.max(Duration.between(since, Instant.now()).getSeconds(), 0));
             }
         }
         StoredResult result = investigationResult(caseId);
@@ -190,13 +204,47 @@ public class ReviewService {
         }
     }
 
-    private static Long waitingSecondsOf(JsonNode workflow) {
-        Instant started = timestampOf(workflow);
-        if (started == null) {
+    /** A list item counts as waiting when it has no state field, or its state is the configured pending state. */
+    private boolean isPending(JsonNode workflow) {
+        if (workflow == null || !workflow.hasNonNull("state")) {
+            return true;
+        }
+        return pendingState.equalsIgnoreCase(workflow.get("state").asText());
+    }
+
+    /**
+     * Phase 5's case list carries no timestamps. Its history does: the latest transition into the pending
+     * state is when the case started waiting. Any failure here leaves the age unknown instead of failing
+     * the whole queue.
+     */
+    private Instant pendingSinceFromHistory(String caseId) {
+        if (caseId == null || caseId.isBlank()) {
             return null;
         }
-        long seconds = Duration.between(started, Instant.now()).getSeconds();
-        return Math.max(seconds, 0);
+        JsonNode history;
+        try {
+            history = phase5.history(caseId);
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (history == null || !history.path("auditEntries").isArray()) {
+            return null;
+        }
+        Instant latest = null;
+        for (JsonNode entry : history.path("auditEntries")) {
+            if (!pendingState.equalsIgnoreCase(entry.path("toState").asText()) || !entry.hasNonNull("transitionedAt")) {
+                continue;
+            }
+            try {
+                Instant at = Instant.parse(entry.get("transitionedAt").asText());
+                if (latest == null || at.isAfter(latest)) {
+                    latest = at;
+                }
+            } catch (DateTimeParseException ignored) {
+                // Skip a timestamp that cannot be read.
+            }
+        }
+        return latest;
     }
 
     private static Instant timestampOf(JsonNode workflow) {
