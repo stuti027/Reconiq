@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -42,6 +43,11 @@ public class ReportingSecurityConfiguration {
     SecurityFilterChain keycloakSecurityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(csrf -> csrf.disable())
+                // CORS inside the security filters (part 7.9 finding). Without it, a 401 or 403 written by these filters
+                // carried no Access-Control-Allow-Origin header, so the browser hid it as "Failed to fetch" and the
+                // dashboard could not tell "sign in again" from "access denied". With no CorsConfigurationSource bean,
+                // Spring Security reuses the MVC CORS rules from CorsConfig, so there is still one list of origins.
+                .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
