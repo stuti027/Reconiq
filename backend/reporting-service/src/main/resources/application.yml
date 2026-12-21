@@ -21,6 +21,11 @@ spring:
 reporting:
   # dev = X-Dev-User header. keycloak = validate bearer JWTs from OIDC_ISSUER_URI.
   auth-mode: ${AUTH_MODE:dev}
+  oidc:
+    # Optional. Where to fetch Keycloak's signing keys when the issuer address is not reachable from here
+    # (Docker: http://reconiq-keycloak:8080/realms/reconiq/protocol/openid-connect/certs). The issuer is still checked.
+    # Not under spring.security: Spring Boot would then build its own decoder from it, even when it is empty.
+    jwk-set-uri: ${OIDC_JWK_SET_URI:}
   cors:
     # Comma-separated list of browser origins allowed to call this API.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
