@@ -13,6 +13,8 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtDecoders;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
 
@@ -66,11 +68,27 @@ public class ReportingSecurityConfiguration {
     @Bean
     @ConditionalOnProperty(name = "reporting.auth-mode", havingValue = "keycloak")
     JwtDecoder jwtDecoder(
-            @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}") String issuerUri) {
+            @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}") String issuerUri,
+            @Value("${reporting.oidc.jwk-set-uri:}") String jwkSetUri) {
         if (issuerUri == null || issuerUri.isBlank()) {
             throw new IllegalStateException("OIDC_ISSUER_URI must be set when AUTH_MODE=keycloak");
         }
-        return JwtDecoders.fromIssuerLocation(issuerUri);
+        if (jwkSetUri == null || jwkSetUri.isBlank()) {
+            return JwtDecoders.fromIssuerLocation(issuerUri);
+        }
+        return issuerCheckedDecoder(issuerUri, jwkSetUri);
+    }
+
+    /**
+     * For Docker (part 7.10). Tokens carry the issuer the browser used (http://localhost:8180/realms/reconiq), but
+     * inside a container "localhost" is the container itself. So the signing keys are fetched from the Keycloak
+     * address on the Docker network (OIDC_JWK_SET_URI), while the issuer claim is still checked against
+     * OIDC_ISSUER_URI. Signature, expiry and issuer are all verified, as with the issuer-only setup.
+     */
+    static JwtDecoder issuerCheckedDecoder(String issuerUri, String jwkSetUri) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuerUri));
+        return decoder;
     }
 
     private static JwtAuthenticationConverter jwtAuthenticationConverter() {
