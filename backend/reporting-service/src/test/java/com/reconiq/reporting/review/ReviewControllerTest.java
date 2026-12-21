@@ -129,6 +129,60 @@ class ReviewControllerTest {
     }
 
     @Test
+    void phase5CaseListKeepsOnlyPendingReviewCases() throws Exception {
+        when(phase5.listPendingReview()).thenReturn(mapper.readTree("""
+                [
+                  {"caseId": "done-1", "state": "CLOSED", "discrepancyAmount": 5.00, "anomalyScore": 0.1},
+                  {"caseId": "wait-1", "state": "PENDING_REVIEW", "discrepancyAmount": 42.50, "anomalyScore": 0.9},
+                  {"caseId": "auto-1", "state": "AUTO_RESOLVED", "discrepancyAmount": 1.00, "anomalyScore": 0.2}
+                ]
+                """));
+
+        mockMvc.perform(get("/api/reporting/review/queue").header("X-Dev-User", "asha|REVIEWER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].caseId").value("wait-1"))
+                .andExpect(jsonPath("$.items[0].discrepancyAmount").value(42.5));
+    }
+
+    @Test
+    void waitingTimeComesFromTheLatestMoveIntoPendingReview() throws Exception {
+        Instant pendingAt = Instant.now().minusSeconds(600);
+        when(phase5.listPendingReview()).thenReturn(mapper.readTree("""
+                [{"caseId": "wait-1", "state": "PENDING_REVIEW"}]
+                """));
+        when(phase5.history("wait-1")).thenReturn(mapper.readTree("""
+                {
+                  "snapshot": {"caseId": "wait-1", "state": "PENDING_REVIEW"},
+                  "auditEntries": [
+                    {"toState": "INVESTIGATING", "transitionedAt": "%s"},
+                    {"toState": "PENDING_REVIEW", "transitionedAt": "%s"}
+                  ]
+                }
+                """.formatted(pendingAt.minusSeconds(60), pendingAt)));
+
+        mockMvc.perform(get("/api/reporting/review/queue").header("X-Dev-User", "asha|REVIEWER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].pendingSince").value(pendingAt.toString()))
+                .andExpect(jsonPath("$.items[0].waitingSeconds").value(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.greaterThanOrEqualTo(600), org.hamcrest.Matchers.lessThan(700))));
+    }
+
+    @Test
+    void failedHistoryLookupLeavesWaitingTimeUnknown() throws Exception {
+        when(phase5.listPendingReview()).thenReturn(mapper.readTree("""
+                [{"caseId": "wait-1", "state": "PENDING_REVIEW"}]
+                """));
+        when(phase5.history("wait-1")).thenThrow(new RuntimeException("Phase 5 down"));
+
+        mockMvc.perform(get("/api/reporting/review/queue").header("X-Dev-User", "asha|REVIEWER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].caseId").value("wait-1"))
+                .andExpect(jsonPath("$.items[0].waitingSeconds").doesNotExist());
+    }
+
+    @Test
     void missingInvestigationDoesNotFabricateEvidence() throws Exception {
         when(phase5.listPendingReview()).thenReturn(mapper.readTree("""
                 [{"caseId": "orphan-1", "state": "PENDING_REVIEW", "reason": "Needs review"}]

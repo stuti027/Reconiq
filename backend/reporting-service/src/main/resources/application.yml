@@ -30,8 +30,8 @@ reporting:
     phase5-url: ${PHASE5_URL:http://127.0.0.1:8085}
     phase8-url: ${PHASE8_URL:http://127.0.0.1:8092}
   phase5:
-    # Phase 5 currently has no list route. The path stays configurable so a later list endpoint can be used.
-    list-path: ${PHASE5_LIST_PATH:/api/v1/workflows}
+    # Phase 5's case list (GET /api/v1/cases). It returns every case, so the queue keeps only list-state ones.
+    list-path: ${PHASE5_LIST_PATH:/api/v1/cases}
     list-state: ${PHASE5_LIST_STATE:PENDING_REVIEW}
     connect-timeout-ms: ${PHASE5_CONNECT_TIMEOUT_MS:2000}
     read-timeout-ms: ${PHASE5_READ_TIMEOUT_MS:5000}

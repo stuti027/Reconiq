@@ -35,13 +35,13 @@ class Phase5HttpClientTest {
                 builder.build(),
                 new ObjectMapper(),
                 "http://127.0.0.1:8085",
-                "/api/v1/workflows",
+                "/api/v1/cases",
                 "PENDING_REVIEW");
     }
 
     @Test
     void listUsesConfiguredPathAndPendingReviewState() {
-        server.expect(requestTo("http://127.0.0.1:8085/api/v1/workflows?state=PENDING_REVIEW"))
+        server.expect(requestTo("http://127.0.0.1:8085/api/v1/cases?state=PENDING_REVIEW"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("[{\"caseId\":\"int-001\"}]", MediaType.APPLICATION_JSON));
 
@@ -54,7 +54,7 @@ class Phase5HttpClientTest {
 
     @Test
     void missingListEndpointBecomesPhase5ListMissing() {
-        server.expect(requestTo("http://127.0.0.1:8085/api/v1/workflows?state=PENDING_REVIEW"))
+        server.expect(requestTo("http://127.0.0.1:8085/api/v1/cases?state=PENDING_REVIEW"))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));
 
         assertThatThrownBy(() -> client.listPendingReview())
