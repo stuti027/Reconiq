@@ -6,6 +6,7 @@ import com.reconciliation.service.CanonicalTransactionMapper;
 import com.reconciliation.service.MatchingStateService;
 import com.reconciliation.service.ReconciliationProcessor;
 import com.reconciliation.model.MatchingState;
+import com.reconciliation.repository.MatchResultRepository;
 
 import org.apache.avro.generic.GenericRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -20,12 +21,15 @@ public class CanonicalTransactionConsumer {
     private final CanonicalTransactionMapper mapper;
     private final MatchingStateService matchingStateService;
     private final ReconciliationProcessor reconciliationProcessor;
+    private final MatchResultRepository matchResultRepository;
 
     public CanonicalTransactionConsumer(
-            MatchingStateService matchingStateService) {
+            MatchingStateService matchingStateService,
+            MatchResultRepository matchResultRepository) {
 
         this.mapper = new CanonicalTransactionMapper();
         this.matchingStateService = matchingStateService;
+        this.matchResultRepository = matchResultRepository;
         this.reconciliationProcessor =
                 new ReconciliationProcessor();
     }
@@ -48,6 +52,10 @@ public class CanonicalTransactionConsumer {
             return;
         }
 
+        // Persist the Phase 2 canonical event first. This makes the event
+        // available to subsequent records and keeps retries idempotent.
+        matchingStateService.addTransaction(transaction);
+
         MatchingState state = matchingStateService.getState();
 
         List<MatchingResult> results =
@@ -56,6 +64,7 @@ public class CanonicalTransactionConsumer {
                         state
                 );
 
+        matchResultRepository.saveResults(results, transaction, state);
         matchingStateService.persistReconciled(state);
 
         for (MatchingResult result : results) {
@@ -72,6 +81,5 @@ public class CanonicalTransactionConsumer {
             );
         }
 
-        matchingStateService.addTransaction(transaction);
     }
 }

@@ -170,6 +170,9 @@ public class ReconciliationMatchingEngine {
         );
     }
 
+    /*
+     * Backward-compatible duplicate check.
+     */
     public MatchingResult duplicateCheck(
             String transactionId,
             String referenceId,
@@ -181,6 +184,27 @@ public class ReconciliationMatchingEngine {
                 referenceId,
                 existingTransactionId,
                 existingReferenceId
+        );
+    }
+
+    /*
+     * Duplicate check including normalized reference key.
+     */
+    public MatchingResult duplicateCheck(
+            String transactionId,
+            String referenceId,
+            String referenceKey,
+            String existingTransactionId,
+            String existingReferenceId,
+            String existingReferenceKey) {
+
+        return duplicateDetectionService.checkDuplicate(
+                transactionId,
+                referenceId,
+                referenceKey,
+                existingTransactionId,
+                existingReferenceId,
+                existingReferenceKey
         );
     }
 

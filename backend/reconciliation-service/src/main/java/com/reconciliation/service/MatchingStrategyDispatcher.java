@@ -77,7 +77,8 @@ public class MatchingStrategyDispatcher {
         }
 
         // 4. Exact match
-        if (hasAmount(gateway, bank)
+        if (sameTransactionId(gateway, bank)
+                && hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameAmount(gateway, bank)
                 && sameCurrency(gateway, bank)
@@ -98,7 +99,8 @@ public class MatchingStrategyDispatcher {
         }
 
         // 5. One-to-one match
-        if (hasAmount(gateway, bank)
+        if (!sameTransactionId(gateway, bank)
+                && hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameAmount(gateway, bank)
                 && sameCurrency(gateway, bank)
@@ -125,11 +127,13 @@ public class MatchingStrategyDispatcher {
             }
         }
 
-        // 6. Time-window match
+        // 6. Time-window match.
+        // Only use this strategy when timestamps are actually
+        // within the configured time window.
         if (hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameCurrency(gateway, bank)
-                && hasTimestamps(gateway, bank)) {
+                && timestampsWithinWindow(gateway, bank)) {
 
             return matchingEngine.timeWindowMatch(
                     gateway.getTransactionId(),
@@ -145,7 +149,9 @@ public class MatchingStrategyDispatcher {
             );
         }
 
-        // 7. Partial amount match
+        // 7. Partial amount match.
+        // This can now run when timestamps are outside the
+        // time window, or when timestamps are unavailable.
         if (hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameCurrency(gateway, bank)
