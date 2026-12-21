@@ -1,0 +1,9 @@
+<!doctype html>
+<html>
+  <body>
+    <!-- Keycloak's silent sign-in check lands here inside a hidden iframe and hands the result to the dashboard. -->
+    <script>
+      parent.postMessage(location.href, location.origin);
+    </script>
+  </body>
+</html>
