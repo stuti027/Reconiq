@@ -5,15 +5,7 @@ import Overview from "./pages/Overview";
 import Review from "./pages/Review";
 import Transactions from "./pages/Transactions";
 import Audit from "./pages/Audit";
-
-function PlaceholderPage({ title }: { title: string }) {
-  return (
-    <div>
-      <h1>{title}</h1>
-      <p>This page is under development.</p>
-    </div>
-  );
-}
+import Login from "./pages/Login";
 
 export default function App() {
   return (
@@ -27,7 +19,7 @@ export default function App() {
         <Route path="/audit" element={<Audit />} />
       </Route>
 
-      <Route path="/login" element={<PlaceholderPage title="Login" />} />
+      <Route path="/login" element={<Login />} />
       <Route path="*" element={<Navigate to="/overview" replace />} />
     </Routes>
   );
