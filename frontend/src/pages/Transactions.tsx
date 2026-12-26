@@ -20,6 +20,7 @@ import {
   type TransactionStats,
 } from "../contract/transactions";
 import { isUnavailable, type PageResult } from "../contract/types";
+import { chartColors } from "../theme/colors";
 import "./Transactions.css";
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
@@ -28,11 +29,14 @@ const PAGE_SIZE = 25;
 const NOT_AVAILABLE = "Not available yet";
 const STATUSES = ["COMPLETED", "FAILED", "PENDING", "UNKNOWN"];
 const STATUS_COLOUR: Record<string, string> = {
-  COMPLETED: "#2E7D32",
-  FAILED: "#C62828",
-  PENDING: "#B26A00",
-  UNKNOWN: "#757575",
+  COMPLETED: chartColors.completed,
+  FAILED: chartColors.failed,
+  PENDING: chartColors.pending,
+  UNKNOWN: chartColors.unknown,
 };
+
+/** The text versions are darker than the chart ones, to stay readable at small sizes. */
+const STATUS_TONE: Record<string, string> = { COMPLETED: "success", FAILED: "danger", PENDING: "warning" };
 
 /** Wireframe 03 shows PAYMENT_GATEWAY as "GATEWAY". Display only; filters send the real value. */
 const sourceLabel = (source: string) => (source === "PAYMENT_GATEWAY" ? "GATEWAY" : source);
@@ -76,7 +80,7 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
 
 function StatusLabel({ status }: { status: string }) {
   return (
-    <span className="tx-status" style={{ color: STATUS_COLOUR[status] ?? "#374151" }}>
+    <span className={`status-text status-${STATUS_TONE[status] ?? "info"}`}>
       {status}
     </span>
   );
@@ -117,7 +121,7 @@ function FilterBar({
   const merchants = facets?.topMerchants.map((m) => m.key) ?? [];
 
   return (
-    <section className="tx-filters" aria-label="Filters">
+    <section className="filter-bar" aria-label="Filters">
       <label>
         From
         <input type="date" value={fromDay} onChange={(e) => applyDates(e.target.value, toDay)} />
@@ -205,12 +209,12 @@ function StatusChart({ stats }: { stats: TransactionStats }) {
             datasets: [
               {
                 data: stats.byCanonicalStatus.map((s) => s.count),
-                backgroundColor: stats.byCanonicalStatus.map((s) => STATUS_COLOUR[s.key] ?? "#757575"),
-                borderWidth: 1,
+                backgroundColor: stats.byCanonicalStatus.map((s) => STATUS_COLOUR[s.key] ?? chartColors.unknown),
+                borderWidth: 2,
               },
             ],
           }}
-          options={{ responsive: true, maintainAspectRatio: false, cutout: "70%", plugins: { legend: { position: "bottom" } } }}
+          options={{ responsive: true, maintainAspectRatio: false, cutout: "80%", plugins: { legend: { position: "bottom", labels: { boxWidth: 10, boxHeight: 10 } } } }}
         />
         <span className="tx-doughnut-total">{formatCount(total)}</span>
       </div>
@@ -230,13 +234,13 @@ function SourceChart({ stats }: { stats: TransactionStats }) {
       <Bar
         data={{
           labels: stats.bySource.map((s) => sourceLabel(s.key)),
-          datasets: [{ data: stats.bySource.map((s) => s.count), backgroundColor: ["#1565C0", "#5C8FD8", "#90B4E8"] }],
+          datasets: [{ data: stats.bySource.map((s) => s.count), backgroundColor: chartColors.series, maxBarThickness: 56 }],
         }}
         options={{
           responsive: true,
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
-          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+          scales: { x: { grid: { display: false } }, y: { beginAtZero: true, border: { display: false }, ticks: { precision: 0 } } },
         }}
       />
     </div>
@@ -250,14 +254,14 @@ function MerchantChart({ stats }: { stats: TransactionStats }) {
       <Bar
         data={{
           labels: stats.topMerchants.map((m) => m.key),
-          datasets: [{ data: stats.topMerchants.map((m) => m.count), backgroundColor: "#1565C0" }],
+          datasets: [{ data: stats.topMerchants.map((m) => m.count), backgroundColor: chartColors.series, maxBarThickness: 14 }],
         }}
         options={{
           indexAxis: "y",
           responsive: true,
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
-          scales: { x: { beginAtZero: true, ticks: { precision: 0 } } },
+          scales: { y: { grid: { display: false } }, x: { beginAtZero: true, border: { display: false }, ticks: { precision: 0 } } },
         }}
       />
     </div>
@@ -419,14 +423,14 @@ function TransactionsTable({
         </table>
       </div>
       {result.items.length === 0 && <EmptyState title="No transactions" message="Nothing matches these filters." />}
-      <div className="tx-pager">
-        <button type="button" disabled={page === 0} onClick={() => onPage(page - 1)}>
+      <div className="pager">
+        <button type="button" className="button ghost" disabled={page === 0} onClick={() => onPage(page - 1)}>
           Previous
         </button>
         <span>
           Page {formatCount(page + 1)} of {formatCount(pages)}
         </span>
-        <button type="button" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)}>
+        <button type="button" className="button ghost" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)}>
           Next
         </button>
       </div>
@@ -463,10 +467,10 @@ export default function Transactions() {
   const s = stats.data;
   return (
     <div className="tx-page">
-      <div className="tx-header">
-        <h1>Transactions &amp; Reconciliation</h1>
-        <div className="tx-header-actions">
-          <button type="button" className="tx-button" onClick={() => setTick((t) => t + 1)}>
+      <div className="page-header">
+        <h1>Transactions &amp; reconciliation</h1>
+        <div className="header-actions">
+          <button type="button" className="button primary" onClick={() => setTick((t) => t + 1)}>
             Refresh
           </button>
           {loadedAt && <span className="tx-muted">Updated {formatIstTime(loadedAt)} IST</span>}
@@ -494,7 +498,7 @@ export default function Transactions() {
         </ChartCard>
       </div>
 
-      <section className="chart-card tx-table-card">
+      <section className="chart-card">
         <div className="tx-table-header">
           <h3>Transactions</h3>
           {rows.data && (
