@@ -1,7 +1,7 @@
-import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { navigationItems } from "../auth/roles";
 import { useAuth, type UserRole } from "../auth/AuthContext";
-import "../pages/Login.css";
 
 const ROLE_LABEL: Record<UserRole, string> = {
   VIEWER: "Viewer",
@@ -14,24 +14,47 @@ function AccessDenied({ role }: { role: UserRole }) {
   return (
     <div className="access-denied">
       <h1>Access denied</h1>
-      <p>
-        Your role ({ROLE_LABEL[role]}) cannot open this page. Use the menu on the left to see the pages you can use.
-      </p>
+      <p>Your role ({ROLE_LABEL[role]}) cannot open this page. Use the menu at the top to see the pages you can use.</p>
     </div>
   );
 }
 
-export function AppLayout() {
-  const { authMode, status, username, role, setRole, logout } = useAuth();
-  const location = useLocation();
+/** Keeps the highlight behind the active link, so it slides from one page to the next. */
+function usePill(pathname: string, role: string) {
+  const navRef = useRef<HTMLElement>(null);
 
-  // Keycloak mode: every dashboard page needs a signed-in user. Remember where they were going.
-  if (status === "loading") {
-    return <div className="auth-checking">Checking your sign-in…</div>;
-  }
-  if (status !== "signed-in") {
-    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
-  }
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const place = () => {
+      const link = nav.querySelector<HTMLElement>(".nav-link.active");
+      nav.toggleAttribute("data-ready", link !== null);
+      if (!link) return;
+      nav.style.setProperty("--pill-x", `${link.offsetLeft}px`);
+      nav.style.setProperty("--pill-width", `${link.offsetWidth}px`);
+      // On a phone the menu scrolls sideways; keep the active link in the middle.
+      nav.scrollTo({ left: link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2 });
+    };
+    place();
+    // Also runs when the web font arrives and changes the widths.
+    const observer = new ResizeObserver(place);
+    observer.observe(nav);
+    nav.querySelectorAll(".nav-link").forEach((link) => observer.observe(link));
+    return () => observer.disconnect();
+  }, [pathname, role]);
+
+  return navRef;
+}
+
+export function AppLayout() {
+  const { username, role, setRole, authMode, logout } = useAuth();
+  const { pathname } = useLocation();
+  const navRef = usePill(pathname, role);
+
+  // The menu stays in view while scrolling, so a new page has to start at its top.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
   const visibleItems = navigationItems.filter((item) =>
     item.allowedRoles.includes(role)
@@ -39,72 +62,59 @@ export function AppLayout() {
 
   // Pages are also guarded here, not only hidden from the menu: a direct URL must not open a page the role may not use.
   const currentItem = navigationItems.find(
-    (item) => location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
+    (item) => pathname === item.path || pathname.startsWith(`${item.path}/`)
   );
   const allowed = !currentItem || currentItem.allowedRoles.includes(role);
 
   return (
     <div className="app-layout">
-      <aside className="sidebar">
-        <div className="sidebar-brand">
-          <h2>ReconIQ</h2>
-          <span>Financial Intelligence</span>
-        </div>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <span className="brand">
+            Recon<span>IQ</span>
+          </span>
 
-        <nav className="sidebar-nav">
-          {visibleItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              className={({ isActive }) =>
-                isActive ? "nav-link active" : "nav-link"
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
+          <nav className="topnav" aria-label="Main" ref={navRef}>
+            <span className="topnav-pill" aria-hidden="true" />
+            {visibleItems.map((item) => (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                className={({ isActive }) =>
+                  isActive ? "nav-link active" : "nav-link"
+                }
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
 
-        <div className="sidebar-footer">
-          <span>Phase 7 Dashboard</span>
-        </div>
-      </aside>
-
-      <div className="main-area">
-        <header className="topbar">
-          <div>
-            <span className="topbar-label">Workspace</span>
-            <strong>Reconciliation Dashboard</strong>
-          </div>
-
-          {authMode === "dev" ? (
-            <div className="topbar-user">
-              <span>{username}</span>
+          <div className="topbar-user">
+            <span>{username}</span>
+            {authMode === "dev" ? (
               <select
                 value={role}
-                onChange={(event) => setRole(event.target.value as UserRole)}
+                onChange={(event) =>
+                  setRole(event.target.value as UserRole)
+                }
                 aria-label="Switch development role"
               >
                 <option value="VIEWER">Viewer</option>
                 <option value="REVIEWER">Reviewer</option>
                 <option value="ADMIN">Admin</option>
               </select>
-            </div>
-          ) : (
-            <div className="topbar-user">
-              <span>{username}</span>
-              <span className="topbar-role">{ROLE_LABEL[role]}</span>
-              <button type="button" className="button ghost" onClick={logout}>
-                Sign out
+            ) : (
+              <button type="button" className="topbar-logout" onClick={logout}>
+                Log out
               </button>
-            </div>
-          )}
-        </header>
+            )}
+          </div>
+        </div>
+      </header>
 
-        <main className="page-content">
-          {allowed ? <Outlet /> : <AccessDenied role={role} />}
-        </main>
-      </div>
+      <main className="page-content">
+        {allowed ? <Outlet /> : <AccessDenied role={role} />}
+      </main>
     </div>
   );
 }

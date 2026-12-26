@@ -23,6 +23,9 @@ export interface AuthContextType {
   logout: () => void;
   /** True when the user was sent back to Sign in because the session ended (401), not on a first visit. */
   sessionExpired: boolean;
+  /** True once after returning from the Keycloak sign-in page, never after a reload or token refresh. */
+  justLoggedIn: boolean;
+  clearJustLoggedIn: () => void;
   error: string | null;
   retry: () => void;
 }

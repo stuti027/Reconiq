@@ -23,5 +23,6 @@ services:
       - "8180:8080"
     volumes:
       - ./docker/keycloak/reconiq-realm.json:/opt/keycloak/data/import/reconiq-realm.json:ro
+      - ./docker/keycloak/themes/reconiq:/opt/keycloak/themes/reconiq:ro
     networks:
       - reconiq-net

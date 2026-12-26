@@ -7,7 +7,7 @@ import {
 } from "react";
 import { ApiError, AUTH_MODE, apiFetch, configureApiAuth, setDevIdentity } from "../lib/api";
 import { AuthContext, type AuthContextType, type AuthStatus, type UserRole } from "./AuthContext";
-import { currentToken, initKeycloak, keycloak } from "./keycloak";
+import { cameFromLogin, currentToken, goToLogin, initKeycloak, keycloak } from "./keycloak";
 
 /** GET /api/reporting/me (contract 2.11). */
 interface Me {
@@ -47,6 +47,8 @@ function DevAuthProvider({ children }: AuthProviderProps) {
       login: () => undefined,
       logout: () => undefined,
       sessionExpired: false,
+      justLoggedIn: false,
+      clearJustLoggedIn: () => undefined,
       error: null,
       retry: () => undefined,
     }),
@@ -65,6 +67,7 @@ function KeycloakAuthProvider({ children }: AuthProviderProps) {
   const [username, setUsername] = useState("");
   const [role, setRole] = useState<UserRole>("VIEWER");
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [justLoggedIn, setJustLoggedIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const endSession = useCallback(() => {
@@ -101,6 +104,7 @@ function KeycloakAuthProvider({ children }: AuthProviderProps) {
         setUsername(me.username);
         setRole(me.role);
         setSessionExpired(false);
+        setJustLoggedIn(cameFromLogin());
         setStatus("signed-in");
       } catch (e) {
         if (cancelled) return;
@@ -121,8 +125,13 @@ function KeycloakAuthProvider({ children }: AuthProviderProps) {
 
   const login = useCallback((returnTo?: string) => {
     const target = returnTo && returnTo.startsWith("/") && returnTo !== "/login" ? returnTo : "/overview";
-    void keycloak.login({ redirectUri: `${window.location.origin}${target}` });
+    goToLogin(target).catch(() => {
+      setError("The sign-in server (Keycloak) could not be reached.");
+      setStatus("error");
+    });
   }, []);
+
+  const clearJustLoggedIn = useCallback(() => setJustLoggedIn(false), []);
 
   const logout = useCallback(() => {
     void keycloak.logout({ redirectUri: `${window.location.origin}/login` });
@@ -142,10 +151,12 @@ function KeycloakAuthProvider({ children }: AuthProviderProps) {
       login,
       logout,
       sessionExpired,
+      justLoggedIn,
+      clearJustLoggedIn,
       error,
       retry,
     }),
-    [status, username, role, login, logout, sessionExpired, error, retry]
+    [status, username, role, login, logout, sessionExpired, justLoggedIn, clearJustLoggedIn, error, retry]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

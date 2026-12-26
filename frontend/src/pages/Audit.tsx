@@ -73,7 +73,7 @@ function Filters({ filters, onChange }: { filters: AuditFilters; onChange: (f: A
   };
 
   return (
-    <div className="au-filters">
+    <div className="filter-bar">
       <label>
         From
         <input type="date" value={fromDay} onChange={(e) => applyDates(e.target.value, toDay)} />
@@ -153,10 +153,10 @@ function AuditBody() {
 
   return (
     <div className="au-page">
-      <div className="au-header">
-        <h1>Audit Trail</h1>
-        <div className="au-header-actions">
-          <button type="button" className="au-button" onClick={() => setTick((t) => t + 1)}>
+      <div className="page-header">
+        <h1>Audit trail</h1>
+        <div className="header-actions">
+          <button type="button" className="button primary" onClick={() => setTick((t) => t + 1)}>
             Refresh
           </button>
           {loadedAt && <span className="au-muted">Updated {formatIstTime(loadedAt)} IST</span>}
@@ -164,7 +164,7 @@ function AuditBody() {
       </div>
 
       {AUDIT_SOURCE === "mock" && (
-        <p className="au-banner">
+        <p className="notice">
           Mock data in governance-service&apos;s exact format. The real records need a signed-in admin (login, part
           7.10); then build with <code>VITE_AUDIT_SOURCE=api</code>.
         </p>
@@ -172,7 +172,7 @@ function AuditBody() {
 
       {summary.error && <EmptyState title="Can't load the audit summary" message={summary.error} />}
 
-      <section className="au-kpis" aria-label="Key numbers">
+      <section className="kpi-strip" aria-label="Key numbers">
         <KpiTile title="Audit records" value={s ? formatCount(s.total) : "..."} subtitle="all records" />
         <div className={verify ? (verify.passed ? "au-kpi-pass" : "au-kpi-fail") : undefined}>
           <KpiTile title="Integrity check" value={integrityValue} subtitle={integritySubtitle} />
@@ -191,12 +191,12 @@ function AuditBody() {
 
       <section className="au-bar">
         <Filters filters={filters} onChange={changeFilters} />
-        <button type="button" className="au-primary" onClick={runCheck} disabled={verifying}>
+        <button type="button" className="button primary" onClick={runCheck} disabled={verifying}>
           {verifying ? "Checking..." : "Run integrity check"}
         </button>
       </section>
 
-      <section className="chart-card au-records">
+      <section className="chart-card">
         <div className="au-records-header">
           <h3>Records</h3>
           <span className="au-muted">
@@ -239,14 +239,14 @@ function AuditBody() {
           </div>
         )}
         {r && r.totalPages > 1 && (
-          <div className="au-pager">
-            <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>
+          <div className="pager">
+            <button type="button" className="button ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>
               Previous
             </button>
             <span>
               Page {formatCount(page + 1)} of {formatCount(r.totalPages)}
             </span>
-            <button type="button" disabled={page + 1 >= r.totalPages} onClick={() => setPage(page + 1)}>
+            <button type="button" className="button ghost" disabled={page + 1 >= r.totalPages} onClick={() => setPage(page + 1)}>
               Next
             </button>
           </div>
@@ -266,7 +266,7 @@ export default function Audit() {
   if (role !== "ADMIN") {
     return (
       <div className="au-page">
-        <h1>Audit Trail</h1>
+        <h1>Audit trail</h1>
         <EmptyState title="Admin only" message="The audit trail is visible to the Admin role only." />
       </div>
     );

@@ -1,62 +1,97 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { CurrencyStrip } from "../components/CurrencyStrip";
 import "./Login.css";
 
-/** Where to go after signing in: the page the user first asked for, or the Overview. */
-function returnPath(state: unknown): string {
-  const from = (state as { from?: unknown } | null)?.from;
-  return typeof from === "string" && from.startsWith("/") && from !== "/login" ? from : "/overview";
+const INTRO_SEEN_KEY = "reconiq.introSeen";
+const INTRO_MS = 1450;
+const HANDOFF_MS = 650;
+
+type Phase = "intro" | "handoff" | "ready";
+
+function firstPhase(): Phase {
+  const seen = sessionStorage.getItem(INTRO_SEEN_KEY) !== null;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return seen || reducedMotion ? "ready" : "intro";
 }
 
-/**
- * Part 7.10 landing page. The username and password form is Keycloak's own page; this page only explains
- * where the user is and sends them there. Dev mode has no sign-in, so it goes straight to the dashboard.
- */
-export default function Login() {
-  const { authMode, status, login, sessionExpired, error, retry } = useAuth();
-  const location = useLocation();
-  const target = returnPath(location.state);
+function LoginScreen({ returnPath }: { returnPath: string }) {
+  const { status, login, sessionExpired, error, retry } = useAuth();
+  const [phase, setPhase] = useState<Phase>(firstPhase);
+  const [leaving, setLeaving] = useState(false);
+  const failed = status === "error";
+  const wordmarkRef = useRef<HTMLHeadingElement>(null);
 
-  if (authMode === "dev" || status === "signed-in") {
-    return <Navigate to={target} replace />;
-  }
+  // The wordmark always sits in the box. The intro only moves it to the middle of the screen with a transform,
+  // so removing the transform is the glide into place.
+  useLayoutEffect(() => {
+    const wordmark = wordmarkRef.current;
+    if (phase !== "intro" || !wordmark) return;
+    const x = wordmark.offsetLeft + wordmark.offsetWidth / 2;
+    const y = wordmark.offsetTop + wordmark.offsetHeight / 2;
+    const box = wordmark.offsetParent?.getBoundingClientRect();
+    wordmark.style.setProperty("--intro-x", `${window.innerWidth / 2 - (box?.left ?? 0) - x}px`);
+    wordmark.style.setProperty("--intro-y", `${window.innerHeight / 2 - (box?.top ?? 0) - y}px`);
+  }, [phase]);
+
+  useEffect(() => {
+    sessionStorage.setItem(INTRO_SEEN_KEY, "1");
+    if (phase === "ready") return;
+    const next = phase === "intro" ? "handoff" : "ready";
+    const timer = window.setTimeout(() => setPhase(next), phase === "intro" ? INTRO_MS : HANDOFF_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+
+  const onLogin = () => {
+    // After a failed start the Keycloak client is unusable, so start again from a clean page.
+    if (failed) {
+      retry();
+      return;
+    }
+    setLeaving(true);
+    login(returnPath);
+  };
 
   return (
-    <div className="login-page">
-      <div className="login-card">
-        <div className="login-brand">
-          <h1>ReconIQ</h1>
-          <span>Financial Intelligence</span>
-        </div>
-
-        {status === "loading" && <p className="login-text">Checking your sign-in…</p>}
-
-        {status === "error" && (
-          <>
-            <p className="login-alert login-alert-error" role="alert">
-              {error ?? "Something went wrong while signing in."}
-            </p>
-            <button type="button" className="button primary login-button" onClick={retry}>
-              Try again
-            </button>
-          </>
-        )}
-
-        {status === "signed-out" && (
-          <>
-            {sessionExpired && (
-              <p className="login-alert" role="status">
-                Your session has ended. Sign in again to continue.
+    <div className={`login-page login-${phase}`}>
+      <CurrencyStrip />
+      <main className="login-area">
+        <div className="login-box">
+          <h1 className="login-wordmark" ref={wordmarkRef} aria-label="ReconIQ">
+            <span className="login-recon" aria-hidden="true">Recon</span>
+            <span className="login-iq" aria-hidden="true">IQ</span>
+            <span className="login-tick" aria-hidden="true">✓</span>
+          </h1>
+          <div className="login-body">
+            {failed && (
+              <p className="login-error" role="alert">
+                {error ?? "Something went wrong while signing in."}
               </p>
             )}
-            <p className="login-text">Sign in to the reconciliation dashboard.</p>
-            <button type="button" className="button primary login-button" onClick={() => login(target)}>
-              Sign in
+            {!failed && sessionExpired && (
+              <p className="login-note" role="status">
+                Your session has ended. Log in again to continue.
+              </p>
+            )}
+            <button type="button" className="login-button" onClick={onLogin} disabled={leaving && !failed}>
+              {failed ? "Try again" : "Log in"}
             </button>
-            <p className="login-hint">You will be taken to the ReconIQ sign-in page and brought back here.</p>
-          </>
-        )}
-      </div>
+          </div>
+        </div>
+      </main>
     </div>
   );
+}
+
+export default function Login() {
+  const { status } = useAuth();
+  const location = useLocation();
+  const from = (location.state as { from?: unknown } | null)?.from;
+  const returnPath = typeof from === "string" && from.startsWith("/") ? from : "/overview";
+
+  if (status === "loading") return <div className="auth-checking">Checking your sign-in…</div>;
+  // Also covers development mode, where there is nothing to log in to.
+  if (status === "signed-in") return <Navigate to={returnPath} replace />;
+  return <LoginScreen returnPath={returnPath} />;
 }

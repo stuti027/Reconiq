@@ -18,6 +18,21 @@ const MIN_VALIDITY_SECONDS = 30;
 
 let initPromise: Promise<boolean> | null = null;
 
+// Set just before leaving for Keycloak, so a real sign-in return can be told apart from a reload.
+const LOGIN_PENDING_KEY = "reconiq.loginPending";
+let returnedFromLogin = false;
+
+/** Goes to the Keycloak sign-in page, then back to `path`. */
+export function goToLogin(path: string): Promise<void> {
+  sessionStorage.setItem(LOGIN_PENDING_KEY, "1");
+  return keycloak.login({ redirectUri: `${window.location.origin}${path}` });
+}
+
+/** True when this page load is the return from the sign-in page. */
+export function cameFromLogin(): boolean {
+  return returnedFromLogin;
+}
+
 /**
  * Starts Keycloak once (React StrictMode runs effects twice; a second init would throw).
  * "check-sso" means: find out whether the user is already signed in, but never force the sign-in page.
@@ -26,6 +41,10 @@ let initPromise: Promise<boolean> | null = null;
  */
 export function initKeycloak(): Promise<boolean> {
   if (!initPromise) {
+    // Read before init(), which removes the sign-in code from the address.
+    returnedFromLogin =
+      sessionStorage.getItem(LOGIN_PENDING_KEY) !== null && /[#&]code=/.test(window.location.hash);
+    sessionStorage.removeItem(LOGIN_PENDING_KEY);
     initPromise = keycloak.init({
       onLoad: "check-sso",
       pkceMethod: "S256",

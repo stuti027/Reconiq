@@ -1,0 +1,398 @@
+/* Same layout as frontend/src/pages/Login.css, so the app's login page and this one line up. */
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@800&display=swap");
+
+:root {
+  --rq-strip: 50%;
+}
+
+#keycloak-bg {
+  min-height: 100vh;
+  margin: 0;
+  background: #082b30;
+  font-family: "DM Sans", sans-serif;
+  color: #0b2a2e;
+}
+
+.rq-strip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: var(--rq-strip);
+  height: 100vh;
+  /* The symbols fade out before the login box, so there is no edge between the two halves. */
+  mask-image: linear-gradient(90deg, #000 72%, transparent);
+}
+
+#keycloak-bg .pf-v5-c-login {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  margin-left: var(--rq-strip);
+  padding: 24px 20px;
+  background: none;
+}
+
+#keycloak-bg .pf-v5-c-login__container {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  width: min(380px, 100%);
+  max-width: none;
+  min-height: clamp(500px, 76vh, 640px);
+  margin: 0;
+  padding: 40px 36px;
+  background: #eff5f1;
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 24px 60px #00000066;
+}
+
+#keycloak-bg #kc-header {
+  margin: 0;
+  padding: 0;
+}
+
+#keycloak-bg #kc-header-wrapper {
+  display: block;
+  margin: 0;
+  padding: 0;
+  font-family: "Manrope", sans-serif;
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 48px;
+  letter-spacing: -1px;
+  text-align: center;
+  text-transform: none;
+  white-space: nowrap;
+  /* Keycloak's own stylesheet sets white with !important. */
+  color: #0b2a2e !important;
+}
+
+#keycloak-bg #kc-header-wrapper .rq-iq {
+  color: #0e5f66;
+}
+
+#keycloak-bg .pf-v5-c-login__main {
+  align-self: stretch;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+#keycloak-bg .pf-v5-c-login__main-header {
+  padding: 20px 0 16px;
+  border: none;
+}
+
+#keycloak-bg #kc-page-title {
+  font-family: "Manrope", sans-serif;
+  font-size: 18px;
+  text-align: center;
+}
+
+/* On the login page the wordmark is the visible title; the heading stays for screen readers. */
+#keycloak-bg[data-page-id="login-login"] .pf-v5-c-login__main-header {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#keycloak-bg .pf-v5-c-login__main-body {
+  padding: 0;
+}
+
+#keycloak-bg .pf-v5-c-login__main-footer {
+  padding: 0;
+}
+
+#keycloak-bg .pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: #0e5f66;
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: #0b4a50;
+}
+
+/* Balancing scale */
+.rq-scale {
+  display: block;
+  margin: 14px auto 24px;
+  overflow: visible;
+  fill: #0e5f66;
+  stroke: #0e5f66;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.rq-scale path {
+  fill: none;
+}
+
+.rq-scale-beam,
+.rq-scale-pan {
+  transition: transform 0.55s cubic-bezier(0.3, 0, 0.2, 1.5);
+}
+
+.rq-scale-beam {
+  transform-origin: 32px 9px;
+}
+
+.rq-scale-left {
+  transform-origin: 10px 9px;
+}
+
+.rq-scale-right {
+  transform-origin: 54px 9px;
+}
+
+.rq-tilted .rq-scale-beam {
+  transform: rotate(-13deg);
+}
+
+/* The pans hang straight down while the beam tilts. */
+.rq-tilted .rq-scale-pan {
+  transform: rotate(13deg);
+}
+
+/* Form */
+.rq-form {
+  display: grid;
+  gap: 20px;
+}
+
+.rq-field label {
+  /* The placeholder is the visible label; this one stays for screen readers. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.rq-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid #0b2a2e;
+  border-radius: 0;
+  background: transparent;
+  color: #0b2a2e;
+  font-family: "DM Sans", sans-serif;
+  font-size: 15px;
+}
+
+.rq-input:focus {
+  outline: none;
+  border-bottom: 2px solid #0e5f66;
+}
+
+.rq-input::placeholder {
+  color: #48646a;
+  opacity: 1;
+  letter-spacing: normal;
+}
+
+/* Covers the browser's own tint on saved logins, which would bring the box back. */
+.rq-input:-webkit-autofill {
+  box-shadow: inset 0 0 0 100px #eff5f1;
+  -webkit-text-fill-color: #0b2a2e;
+}
+
+.rq-input[aria-invalid="true"] {
+  border-color: #b91c1c;
+}
+
+.rq-password {
+  position: relative;
+}
+
+.rq-password .rq-input,
+.rq-mask {
+  font-family: "DM Sans", sans-serif;
+  font-size: 15px;
+  letter-spacing: 5px;
+}
+
+/* The real field keeps the password and the caret; only its own dots are hidden, under the drawn ones. */
+.rq-masked .rq-input,
+.rq-masked .rq-input:-webkit-autofill {
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  caret-color: #0b2a2e;
+}
+
+.rq-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  color: #0b2a2e;
+}
+
+.rq-mask span {
+  flex: none;
+  width: var(--rq-cell);
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.rq-mask .rq-rupee {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0e5f66;
+}
+
+.rq-error {
+  margin: 0;
+  font-size: 13px;
+  color: #b91c1c;
+}
+
+.rq-button {
+  position: relative;
+  width: 100%;
+  height: 46px;
+  margin-top: 12px;
+  border: none;
+  border-radius: 8px;
+  background: #0e5f66;
+  color: #fff;
+  font-family: "DM Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rq-button:hover {
+  background: #0b4a50;
+}
+
+.rq-button:focus-visible {
+  outline: 3px solid #7fc7c0;
+  outline-offset: 2px;
+}
+
+.rq-button:disabled {
+  cursor: default;
+}
+
+/* Two short columns of entries that tick off on submit */
+.rq-entries {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+}
+
+.rq-submitting .rq-entries {
+  display: flex;
+}
+
+.rq-submitting .rq-button-label {
+  opacity: 0;
+}
+
+.rq-column {
+  display: grid;
+  gap: 2px;
+}
+
+.rq-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 10px;
+}
+
+.rq-entry i {
+  width: 34px;
+  height: 2px;
+  border-radius: 2px;
+  background: #ffffff80;
+}
+
+.rq-entry b {
+  font-size: 10px;
+  line-height: 10px;
+  color: #fff;
+  animation: rq-tick 0.14s ease-out both;
+}
+
+.rq-entry:nth-child(2) b {
+  animation-delay: 0.09s;
+}
+
+.rq-entry:nth-child(3) b {
+  animation-delay: 0.18s;
+}
+
+.rq-column:nth-child(2) b {
+  animation-duration: 0.2s;
+}
+
+@keyframes rq-tick {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+#keycloak-bg .pf-v5-c-login__container:has([data-wrong-credentials]) {
+  animation: rq-shake 0.45s ease-in-out;
+}
+
+@keyframes rq-shake {
+  20% {
+    transform: translateX(-9px);
+  }
+  40% {
+    transform: translateX(8px);
+  }
+  60% {
+    transform: translateX(-6px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --rq-strip: 56px;
+  }
+}
+
+@media (max-width: 420px) {
+  #keycloak-bg .pf-v5-c-login {
+    padding-inline: 12px;
+  }
+
+  #keycloak-bg .pf-v5-c-login__container {
+    padding-inline: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #keycloak-bg .pf-v5-c-login__container:has([data-wrong-credentials]),
+  .rq-entry b {
+    animation: none;
+  }
+
+  .rq-scale-beam,
+  .rq-scale-pan {
+    transition: none;
+  }
+}
