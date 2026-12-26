@@ -34,6 +34,7 @@ import {
 } from "../contract/overview";
 import { reasonText } from "../contract/reasons";
 import { isUnavailable, type Maybe } from "../contract/types";
+import { chartColors } from "../theme/colors";
 import "./Overview.css";
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler);
@@ -86,10 +87,8 @@ function Funnel({ stages, canOpen }: { stages: FunnelStage[]; canOpen: (path: st
         const clickable = canOpen(target);
         const count = stage.count;
         const barClass = isUnavailable(count)
-          ? "ov-funnel-bar ov-funnel-bar-missing"
-          : stage.key === "RESOLVED"
-            ? "ov-funnel-bar ov-funnel-bar-resolved"
-            : "ov-funnel-bar";
+          ? "ov-funnel-bar-missing bar-fill"
+          : "bar-fill";
         const width = isUnavailable(count) ? 100 : Math.max(2, (count / max) * 100);
         return (
           <li key={stage.key}>
@@ -125,7 +124,7 @@ function Funnel({ stages, canOpen }: { stages: FunnelStage[]; canOpen: (path: st
 function healthLabel(s: ServiceHealth): string {
   if (s.status === "UNKNOWN" && s.reason === "NO_HEALTH_ENDPOINT") return "No health endpoint";
   if (s.status === "NOT_BUILT") return "Not built";
-  return s.status;
+  return s.status.charAt(0) + s.status.slice(1).toLowerCase();
 }
 
 function HealthList({ services }: { services: ServiceHealth[] }) {
@@ -161,11 +160,14 @@ function PerDayChart({ overview }: { overview: OverviewResponse }) {
             {
               label: "Transactions",
               data: perDay.map((d) => d.count),
-              borderColor: "#1565C0",
-              backgroundColor: "rgba(21, 101, 192, 0.12)",
+              borderColor: chartColors.series,
+              backgroundColor: chartColors.seriesFill,
               fill: true,
               tension: 0, // straight lines: a curve would suggest values between the days that don't exist
+              borderWidth: 2,
               pointRadius: 4,
+              pointHoverRadius: 6,
+              pointBackgroundColor: chartColors.series,
             },
           ],
         }}
@@ -173,7 +175,8 @@ function PerDayChart({ overview }: { overview: OverviewResponse }) {
           responsive: true,
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
-          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+          interaction: { mode: "index", intersect: false },
+          scales: { x: { grid: { display: false } }, y: { beginAtZero: true, border: { display: false }, ticks: { precision: 0 } } },
         }}
       />
     </div>
@@ -276,7 +279,7 @@ function LiveCounters() {
     <details className="ov-counters" onToggle={(e) => (e.currentTarget.open && counters === null ? load() : undefined)}>
       <summary>Live counters (since last restart) - Admin</summary>
       <div className="ov-counters-actions">
-        <button type="button" onClick={load}>
+        <button type="button" className="button ghost" onClick={load}>
           Reload counters
         </button>
         {error && <span className="ov-error">{error}</span>}
@@ -310,10 +313,10 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
 
   return (
     <div className="ov-page">
-      <div className="ov-header">
-        <h1>Overview &amp; System Health</h1>
-        <div className="ov-header-actions">
-          <button type="button" className="ov-refresh" onClick={onRefresh}>
+      <div className="page-header">
+        <h1>Overview &amp; system health</h1>
+        <div className="header-actions">
+          <button type="button" className="button primary" onClick={onRefresh}>
             Refresh
           </button>
           {o && <span className="ov-muted">Updated {formatIstTime(o.generatedAt)} IST</span>}
@@ -323,7 +326,7 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
       {overview.error && !o && <EmptyState title="Can't load the overview" message={overview.error} />}
 
       {o && (
-        <section className="ov-kpis" aria-label="Key numbers">
+        <section className="kpi-strip" aria-label="Key numbers">
           <KpiTile title="Events ingested" {...countTile(o.eventsIngested, "Phase 1 raw events")} />
           <KpiTile
             title="Canonical rows"
@@ -334,7 +337,7 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
           />
           <KpiTile
             title="Match rate"
-            value={isUnavailable(o.matchRate) ? NOT_AVAILABLE : formatRate(o.matchRate)}
+            value={isUnavailable(o.matchRate) ? (o.matchRate.reason === "PHASE3_RESULTS_NOT_STORED" ? "Pending" : NOT_AVAILABLE) : formatRate(o.matchRate)}
             subtitle={isUnavailable(o.matchRate) ? reasonText(o.matchRate.reason) : "Phase 3"}
           />
           <KpiTile

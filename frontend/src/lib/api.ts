@@ -1,3 +1,5 @@
+import { AUTH_MODE, endSession, getAccessToken } from "../auth/keycloak";
+
 export type DevRole = "VIEWER" | "REVIEWER" | "ADMIN";
 
 let devIdentity = {
@@ -10,7 +12,6 @@ export function setDevIdentity(username: string, role: DevRole) {
 }
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8095";
-const AUTH_MODE = import.meta.env.VITE_AUTH_MODE || "dev";
 
 export async function apiFetch<T>(
   path: string,
@@ -27,13 +28,26 @@ export async function apiFetch<T>(
     );
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  const send = () => fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+
+  if (AUTH_MODE === "keycloak") {
+    headers.set("Authorization", `Bearer ${await getAccessToken()}`);
+  }
+
+  let response = await send();
+
+  if (AUTH_MODE === "keycloak" && response.status === 401) {
+    headers.set("Authorization", `Bearer ${await getAccessToken(true)}`);
+    response = await send();
+    // A fresh token was refused too, so the session is no longer usable: back to the login page.
+    if (response.status === 401) await endSession();
+  }
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => null);
+    if (AUTH_MODE === "keycloak" && response.status === 403) {
+      throw new Error(`Access denied: ${errorBody?.error || "role not allowed"}`);
+    }
     throw new Error(
       errorBody?.error || `Request failed with status ${response.status}`
     );

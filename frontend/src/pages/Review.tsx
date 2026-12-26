@@ -182,14 +182,14 @@ function ReviewBody() {
 
   return (
     <div>
-      <header className="rv-header">
+      <header className="page-header">
         <div>
-          <h1>Review Queue</h1>
+          <h1>Review queue</h1>
           <p>Cases waiting for a reviewer, oldest first.</p>
         </div>
         <button
           type="button"
-          className="button ghost"
+          className="button primary"
           onClick={() => {
             setQueueLoading(true);
             setTick((value) => value + 1);
@@ -200,13 +200,13 @@ function ReviewBody() {
       </header>
 
       {REVIEW_SOURCE === "mock" && (
-        <p className="rv-banner">
+        <p className="notice">
           Mock review cases in the 7.5.1 response shape. Live Phase 5 data needs{" "}
           <code>VITE_REVIEW_SOURCE=api</code>.
         </p>
       )}
 
-      <section className="rv-kpis" aria-label="Review totals">
+      <section className="kpi-strip" aria-label="Review totals">
         <KpiTile title="Waiting" value={queueLoading && !kpis ? "..." : waiting.value} subtitle={waiting.subtitle} />
         <KpiTile title="Oldest waiting" value={queueLoading && !kpis ? "..." : oldest.value} subtitle={oldest.subtitle} />
         <KpiTile title="Auto-resolved" value={queueLoading && !kpis ? "..." : autoResolved.value} subtitle={autoResolved.subtitle} />
@@ -227,7 +227,7 @@ function ReviewBody() {
         </dl>
       </section>
 
-      {success && <p className="rv-success">{success}</p>}
+      {success && <p className="notice rv-success">{success}</p>}
       {queueError && <EmptyState title="Can't load the review queue" message={queueError} />}
       {unavailableQueue && (
         <EmptyState title="Review queue unavailable" message={unavailableCopy(queue.reason)} />
@@ -426,7 +426,7 @@ export default function Review() {
   if (role !== "REVIEWER" && role !== "ADMIN") {
     return (
       <div>
-        <h1>Review Queue</h1>
+        <h1>Review queue</h1>
         <EmptyState title="Reviewers and admins only" message="The review queue is not available to the Viewer role." />
       </div>
     );

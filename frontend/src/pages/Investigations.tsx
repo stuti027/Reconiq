@@ -218,7 +218,7 @@ export default function Investigations() {
     <div className="investigations-page">
       <header className="page-header">
         <div>
-          <h1>Investigations and Anomalies</h1>
+          <h1>Investigations and anomalies</h1>
           <p>
             Review investigation cases, stage and result counts, and whether
             anomaly data is available.
@@ -243,7 +243,7 @@ export default function Investigations() {
         {statsState.loading && !stats && <p>Loading statistics…</p>}
         {stats && (
           <>
-            <div className="dashboard-grid">
+            <div className="kpi-strip">
               <KpiTile
                 title="Investigation cases"
                 value={sumCounts(stats.byStage)}
