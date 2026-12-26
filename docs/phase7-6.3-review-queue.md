@@ -2,6 +2,22 @@
 
 Page 4 stays on placeholders until Phase 5 stores cases and lists them. This file records what is already built, why the live queue is unavailable, and what has to exist before the dashboard leaves mock data. It does not add a Phase 5 route, table, or field.
 
+## Update, 21 Dec 2026 (part 7.9): Phase 5 is on `main`
+
+Phase 5 was merged into `main` on 17 Dec and `main` was merged into `phase_7`. Two of the blockers below are gone:
+
+- **Durable store:** cases, case transaction ids and workflow history are Postgres tables in the `resolution` schema (Flyway `V1__create_resolution_tables.sql`, JPA adapters).
+- **List endpoint:** `GET /api/v1/cases` returns every case as `{caseId, state, transactionIds, discrepancyAmount, anomalyScore}`. It has no `state` filter, no paging, no `currency`, no `reason` and no timestamp.
+
+Reporting-service now uses it, without asking Phase 5 for anything new:
+
+- `PHASE5_LIST_PATH` defaults to `/api/v1/cases`. The `?state=` parameter is still sent; Phase 5 ignores it.
+- `ReviewService.queue` keeps only cases whose `state` equals `PHASE5_LIST_STATE` (`PENDING_REVIEW`), then pages them as before. A body that is already paged (`items` + `total`) is still trusted as filtered.
+- The waiting time comes from Phase 5's history for each pending case: the latest transition into `PENDING_REVIEW` (`transitionedAt`) becomes `pendingSince` and `waitingSeconds`. If that history call fails, the age stays unknown and the queue still loads.
+- `currency` and `reason` are still not sent by Phase 5, so the page shows the amount without a currency and no reason. Nothing is invented.
+
+The sections below describe the state before this update and remain as the record of what was missing.
+
 ## What is already implemented
 
 The Review page (`frontend/src/pages/Review.tsx`) and the reporting-service proxy (`backend/reporting-service`, package `com.reconiq.reporting.review`) are in place from parts 7.5.1 and 7.5.2.

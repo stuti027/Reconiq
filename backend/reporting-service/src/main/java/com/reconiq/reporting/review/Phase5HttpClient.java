@@ -35,7 +35,7 @@ public class Phase5HttpClient implements Phase5Client {
             RestClient reportingRestClient,
             ObjectMapper mapper,
             @Value("${reporting.services.phase5-url}") String phase5Url,
-            @Value("${reporting.phase5.list-path:/api/v1/workflows}") String listPath,
+            @Value("${reporting.phase5.list-path:/api/v1/cases}") String listPath,
             @Value("${reporting.phase5.list-state:PENDING_REVIEW}") String listState) {
         this.restClient = reportingRestClient;
         this.mapper = mapper;

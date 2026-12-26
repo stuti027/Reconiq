@@ -7,6 +7,14 @@
 # image that Phase 4's tables need.
 #
 # Keycloak (login) is a separate override: add -f docker-compose.keycloak.yml (needs KEYCLOAK_ADMIN_* in .env).
+# To sign in through it (part 7.10), set these in .env before "up --build" (the dashboard bakes them in at build time):
+#   AUTH_MODE=keycloak
+#   VITE_AUTH_MODE=keycloak
+#   OIDC_ISSUER_URI=http://localhost:8180/realms/reconiq
+#   OIDC_JWK_SET_URI=http://reconiq-keycloak:8080/realms/reconiq/protocol/openid-connect/certs
+# The issuer is the address the browser uses, so it is what the tokens say. Inside the reporting-service container
+# that address is the container itself, so its signing keys come from Keycloak on the Docker network instead.
+# Then set the demo users' passwords once: bash docker/keycloak/set-demo-passwords.sh
 #
 # The read-only database role is created by docker/postgres/reporting-readonly.sql, which Postgres runs only on an
 # EMPTY data volume. On a volume that already exists, run it once by hand:
@@ -29,6 +37,9 @@ services:
       REPORTING_DB_PASSWORD: reporting_readonly_dev
       AUTH_MODE: ${AUTH_MODE:-dev}
       OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-}
+      OIDC_JWK_SET_URI: ${OIDC_JWK_SET_URI:-}
+      # Write an audit event to governance-service after each approve/reject/reopen (part 8.7).
+      REPORTING_AUDIT_ENABLED: ${REPORTING_AUDIT_ENABLED:-false}
       CORS_ALLOWED_ORIGINS: http://localhost:5173
       # Other services by container name. A service that isn't running shows as DOWN on Page 1.
       PHASE2_URL: http://normalization-service:8090
@@ -52,6 +63,11 @@ services:
         VITE_API_URL: http://localhost:8095
         VITE_AUTH_MODE: ${VITE_AUTH_MODE:-dev}
         VITE_AUDIT_SOURCE: ${VITE_AUDIT_SOURCE:-mock}
+        VITE_REVIEW_SOURCE: ${VITE_REVIEW_SOURCE:-mock}
+        # Keycloak as the browser reaches it (only used when VITE_AUTH_MODE=keycloak).
+        VITE_KEYCLOAK_URL: ${VITE_KEYCLOAK_URL:-http://localhost:8180}
+        VITE_KEYCLOAK_REALM: ${VITE_KEYCLOAK_REALM:-reconiq}
+        VITE_KEYCLOAK_CLIENT_ID: ${VITE_KEYCLOAK_CLIENT_ID:-reconiq-dashboard}
     container_name: reconiq-dashboard
     depends_on:
       - reporting-service

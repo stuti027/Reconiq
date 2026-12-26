@@ -24,8 +24,8 @@ export function RequireAuth() {
   const { status, justLoggedIn, clearJustLoggedIn } = useAuth();
   const location = useLocation();
 
-  if (status === "loading") return null;
-  if (status !== "authenticated") {
+  if (status === "loading") return <div className="auth-checking">Checking your sign-in…</div>;
+  if (status !== "signed-in") {
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
   if (justLoggedIn) return <Matched onDone={clearJustLoggedIn} />;

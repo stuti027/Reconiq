@@ -4,6 +4,7 @@ import com.reconciliation.model.CanonicalTransactionRecord;
 
 import org.apache.avro.generic.GenericRecord;
 import org.apache.avro.util.Utf8;
+import org.apache.avro.generic.GenericFixed;
 
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
@@ -119,14 +120,21 @@ public class CanonicalTransactionMapper {
             return null;
         }
 
-        ByteBuffer buffer = (ByteBuffer) value;
+        byte[] bytes;
+        if (value instanceof ByteBuffer buffer) {
+            ByteBuffer copy = buffer.duplicate();
+            bytes = new byte[copy.remaining()];
+            copy.get(bytes);
+        } else if (value instanceof GenericFixed fixed) {
+            bytes = fixed.bytes().clone();
+        } else if (value instanceof BigDecimal decimal) {
+            return decimal;
+        } else {
+            throw new IllegalArgumentException(
+                    "Unsupported Avro decimal representation: "
+                            + value.getClass().getName());
+        }
 
-        byte[] bytes = new byte[buffer.remaining()];
-        buffer.get(bytes);
-
-        return new BigDecimal(
-                new java.math.BigInteger(bytes),
-                2
-        );
+        return new BigDecimal(new java.math.BigInteger(bytes), 2);
     }
 }

@@ -112,6 +112,12 @@
   color: #b91c1c;
 }
 
+.login-note {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: #4f696d;
+}
+
 /* Intro: a blank screen with only the wordmark, in the middle and enlarged. */
 .login-intro .currency-strip,
 .login-intro .login-box::before,

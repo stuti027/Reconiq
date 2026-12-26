@@ -21,6 +21,11 @@ spring:
 reporting:
   # dev = X-Dev-User header. keycloak = validate bearer JWTs from OIDC_ISSUER_URI.
   auth-mode: ${AUTH_MODE:dev}
+  oidc:
+    # Optional. Where to fetch Keycloak's signing keys when the issuer address is not reachable from here
+    # (Docker: http://reconiq-keycloak:8080/realms/reconiq/protocol/openid-connect/certs). The issuer is still checked.
+    # Not under spring.security: Spring Boot would then build its own decoder from it, even when it is empty.
+    jwk-set-uri: ${OIDC_JWK_SET_URI:}
   cors:
     # Comma-separated list of browser origins allowed to call this API.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
@@ -30,8 +35,8 @@ reporting:
     phase5-url: ${PHASE5_URL:http://127.0.0.1:8085}
     phase8-url: ${PHASE8_URL:http://127.0.0.1:8092}
   phase5:
-    # Phase 5 currently has no list route. The path stays configurable so a later list endpoint can be used.
-    list-path: ${PHASE5_LIST_PATH:/api/v1/workflows}
+    # Phase 5's case list (GET /api/v1/cases). It returns every case, so the queue keeps only list-state ones.
+    list-path: ${PHASE5_LIST_PATH:/api/v1/cases}
     list-state: ${PHASE5_LIST_STATE:PENDING_REVIEW}
     connect-timeout-ms: ${PHASE5_CONNECT_TIMEOUT_MS:2000}
     read-timeout-ms: ${PHASE5_READ_TIMEOUT_MS:5000}

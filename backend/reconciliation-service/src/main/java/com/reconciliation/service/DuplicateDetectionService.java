@@ -4,11 +4,36 @@ import com.reconciliation.model.MatchingResult;
 
 public class DuplicateDetectionService {
 
+    /*
+     * Backward-compatible method for existing callers.
+     */
     public MatchingResult checkDuplicate(
             String transactionId,
             String referenceId,
             String existingTransactionId,
             String existingReferenceId) {
+
+        return checkDuplicate(
+                transactionId,
+                referenceId,
+                null,
+                existingTransactionId,
+                existingReferenceId,
+                null
+        );
+    }
+
+    /*
+     * Duplicate detection using transaction ID,
+     * reference ID, and normalized reference key.
+     */
+    public MatchingResult checkDuplicate(
+            String transactionId,
+            String referenceId,
+            String referenceKey,
+            String existingTransactionId,
+            String existingReferenceId,
+            String existingReferenceKey) {
 
         boolean transactionIdMatches =
                 transactionId != null &&
@@ -18,7 +43,13 @@ public class DuplicateDetectionService {
                 referenceId != null &&
                 referenceId.equals(existingReferenceId);
 
-        if (transactionIdMatches || referenceIdMatches) {
+        boolean referenceKeyMatches =
+                referenceKey != null &&
+                referenceKey.equals(existingReferenceKey);
+
+        if (transactionIdMatches ||
+                referenceIdMatches ||
+                referenceKeyMatches) {
 
             StringBuilder details = new StringBuilder();
 
@@ -30,7 +61,16 @@ public class DuplicateDetectionService {
                 if (details.length() > 0) {
                     details.append("; ");
                 }
+
                 details.append("Duplicate reference ID");
+            }
+
+            if (referenceKeyMatches) {
+                if (details.length() > 0) {
+                    details.append("; ");
+                }
+
+                details.append("Duplicate reference key");
             }
 
             return new MatchingResult(

@@ -17,10 +17,10 @@ function firstPhase(): Phase {
 }
 
 function LoginScreen({ returnPath }: { returnPath: string }) {
-  const { status, login } = useAuth();
+  const { status, login, sessionExpired, error, retry } = useAuth();
   const [phase, setPhase] = useState<Phase>(firstPhase);
   const [leaving, setLeaving] = useState(false);
-  const [failed, setFailed] = useState(status === "error");
+  const failed = status === "error";
   const wordmarkRef = useRef<HTMLHeadingElement>(null);
 
   // The wordmark always sits in the box. The intro only moves it to the middle of the screen with a transform,
@@ -45,15 +45,12 @@ function LoginScreen({ returnPath }: { returnPath: string }) {
 
   const onLogin = () => {
     // After a failed start the Keycloak client is unusable, so start again from a clean page.
-    if (status === "error") {
-      window.location.reload();
+    if (failed) {
+      retry();
       return;
     }
     setLeaving(true);
-    login(returnPath).catch(() => {
-      setLeaving(false);
-      setFailed(true);
-    });
+    login(returnPath);
   };
 
   return (
@@ -69,11 +66,16 @@ function LoginScreen({ returnPath }: { returnPath: string }) {
           <div className="login-body">
             {failed && (
               <p className="login-error" role="alert">
-                Can&apos;t reach the login service. Try again.
+                {error ?? "Something went wrong while signing in."}
               </p>
             )}
-            <button type="button" className="login-button" onClick={onLogin} disabled={leaving}>
-              Log in
+            {!failed && sessionExpired && (
+              <p className="login-note" role="status">
+                Your session has ended. Log in again to continue.
+              </p>
+            )}
+            <button type="button" className="login-button" onClick={onLogin} disabled={leaving && !failed}>
+              {failed ? "Try again" : "Log in"}
             </button>
           </div>
         </div>
@@ -85,10 +87,11 @@ function LoginScreen({ returnPath }: { returnPath: string }) {
 export default function Login() {
   const { status } = useAuth();
   const location = useLocation();
-  const returnPath = (location.state as { from?: string } | null)?.from ?? "/overview";
+  const from = (location.state as { from?: unknown } | null)?.from;
+  const returnPath = typeof from === "string" && from.startsWith("/") ? from : "/overview";
 
-  if (status === "loading") return null;
+  if (status === "loading") return <div className="auth-checking">Checking your sign-in…</div>;
   // Also covers development mode, where there is nothing to log in to.
-  if (status === "authenticated") return <Navigate to={returnPath} replace />;
+  if (status === "signed-in") return <Navigate to={returnPath} replace />;
   return <LoginScreen returnPath={returnPath} />;
 }
