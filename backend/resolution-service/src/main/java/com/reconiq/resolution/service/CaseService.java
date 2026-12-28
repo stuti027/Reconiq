@@ -8,8 +8,10 @@ import com.reconiq.resolution.port.CaseState;
 import com.reconiq.resolution.workflow.CaseNotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.Objects;
@@ -25,9 +27,12 @@ public class CaseService {
     public CaseService(
             CasePersistencePort casePersistencePort,
             AnomalyScoringClient anomalyScoringClient) {
+
         this.casePersistencePort =
                 Objects.requireNonNull(casePersistencePort);
-        this.anomalyScoringClient = Objects.requireNonNull(anomalyScoringClient);
+
+        this.anomalyScoringClient =
+                Objects.requireNonNull(anomalyScoringClient);
     }
 
     public CaseSnapshot createCase(CreateCaseRequest request) {
@@ -39,8 +44,20 @@ public class CaseService {
         BigDecimal anomalyScore = request.anomalyScore() == null
                 ? BigDecimal.ONE
                 : request.anomalyScore();
+
         if (request.anomalyFeatures() != null) {
-            anomalyScore = anomalyScoringClient.score(request.anomalyFeatures())
+
+            String eventId = request.anomalyFeatures().eventId();
+
+            if (!request.transactionIds().contains(eventId)) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Anomaly feature eventId must belong to the case transactionIds"
+                );
+            }
+
+            anomalyScore = anomalyScoringClient
+                    .scoreAndPersist(request.anomalyFeatures())
                     .orElse(BigDecimal.ONE);
         }
 
