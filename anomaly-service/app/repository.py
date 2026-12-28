@@ -35,10 +35,9 @@ class AnomalyResult(Base):
         nullable=False,
     )
 
-    anomaly_score: Mapped[float] = mapped_column(
-        Float,
-        nullable=False,
-    )
+    anomaly_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    pattern_score: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     is_anomaly: Mapped[bool] = mapped_column(
         Boolean,
@@ -73,13 +72,15 @@ class AnomalyRepository:
     def __init__(self, db: Session):
         self.db = db
 
+    
     def save_result(
         self,
         *,
         event_id: str,
-        anomaly_score: float,
         is_anomaly: bool,
         detection_method: str,
+        anomaly_score: float | None = None,
+        pattern_score: float | None = None,
         pattern_codes: list[str] | None = None,
         model_version: str | None = None,
     ) -> AnomalyResult:
@@ -87,15 +88,30 @@ class AnomalyRepository:
         if not event_id.strip():
             raise ValueError("Event ID cannot be empty")
 
-        if not 0.0 <= anomaly_score <= 1.0:
-            raise ValueError("Anomaly score must be between 0 and 1")
-
         if not detection_method.strip():
             raise ValueError("Detection method cannot be empty")
+
+        if anomaly_score is None and pattern_score is None:
+            raise ValueError(
+                "At least one of anomaly_score or pattern_score must be provided"
+            )
+
+        if anomaly_score is not None:
+            if not 0.0 <= anomaly_score <= 1.0:
+                raise ValueError(
+                    "Anomaly score must be between 0 and 1"
+                )
+
+        if pattern_score is not None:
+            if not 0.0 <= pattern_score <= 4.0:
+                raise ValueError(
+                    "Pattern score must be between 0 and 4"
+                )
 
         result = AnomalyResult(
             event_id=event_id,
             anomaly_score=anomaly_score,
+            pattern_score=pattern_score,
             is_anomaly=is_anomaly,
             detection_method=detection_method,
             pattern_codes=pattern_codes or [],
@@ -110,6 +126,7 @@ class AnomalyRepository:
         except Exception:
             self.db.rollback()
             raise
+
 
     def get_by_event_id(
         self,

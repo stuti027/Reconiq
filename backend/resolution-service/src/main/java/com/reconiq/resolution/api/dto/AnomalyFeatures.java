@@ -11,6 +11,10 @@ import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 
 public record AnomalyFeatures(
+
+        @NotBlank
+        String eventId,
+
         @NotNull
         @DecimalMin("0.0")
         BigDecimal amount,
@@ -25,6 +29,16 @@ public record AnomalyFeatures(
         @DecimalMin("-20.0")
         @DecimalMax("20.0")
         BigDecimal amountZscore10Steps,
+
+        @JsonProperty("destination_velocity_10_steps")
+        @NotNull
+        @Min(0)
+        Integer destinationVelocity10Steps,
+
+        @JsonProperty("destination_transaction_count")
+        @NotNull
+        @Min(0)
+        Integer destinationTransactionCount,
 
         @NotBlank
         @Pattern(regexp = "CASH_IN|CASH_OUT|DEBIT|PAYMENT|TRANSFER")

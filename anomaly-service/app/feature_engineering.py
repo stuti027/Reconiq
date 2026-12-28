@@ -20,6 +20,8 @@ BASE_FEATURE_NAMES = (
     "amount",
     "velocity_10_steps",
     "amount_zscore_10_steps",
+    "destination_velocity_10_steps",
+    "destination_transaction_count",
 )
 
 FEATURE_NAMES = (
@@ -31,11 +33,21 @@ FEATURE_NAMES = (
 class PaySimFeatureEngineer:
 
     def __init__(self):
-        # Account -> previous (step, amount) transactions
+        # Originating account -> previous (step, amount) transactions
         self.histories: dict[str, deque[tuple[int, float]]] = {}
 
+        # Destination account -> previous transaction steps
+        self.destination_histories: dict[
+            str, deque[int]
+        ] = {}
+
+        # Destination account -> total previous transaction count
+        self.destination_counts: dict[str, int] = {}
+
         # Tracks accounts whose recent history can be removed
-        self.step_buckets: deque[tuple[int, set[str]]] = deque()
+        self.step_buckets: deque[
+            tuple[int, set[str]]
+        ] = deque()
 
         self.current_step: int | None = None
         self.current_accounts: set[str] = set()
@@ -68,6 +80,7 @@ class PaySimFeatureEngineer:
         steps = df["step"].to_numpy(dtype=np.int64)
         amounts = df["amount"].to_numpy(dtype=np.float64)
         accounts = df["nameOrig"].astype(str).to_numpy()
+        destinations = df["nameDest"].astype(str).to_numpy()
         transaction_types = df["type"].astype(str).to_numpy()
 
         if np.any(steps[1:] < steps[:-1]):
@@ -92,9 +105,16 @@ class PaySimFeatureEngineer:
             step_value,
             amount_value,
             account,
+            destination,
             transaction_type,
         ) in enumerate(
-            zip(steps, amounts, accounts, transaction_types)
+            zip(
+                steps,
+                amounts,
+                accounts,
+                destinations,
+                transaction_types,
+            )
         ):
 
             step = int(step_value)
@@ -108,7 +128,7 @@ class PaySimFeatureEngineer:
                     f"Unexpected transaction type: {transaction_type}"
                 )
 
-            # Start tracking a new transaction step
+            # Start tracking a new transaction step.
             if step != self.current_step:
 
                 self.current_step = step
@@ -122,7 +142,7 @@ class PaySimFeatureEngineer:
                     step - WINDOW_STEPS + 1
                 )
 
-                # Remove expired account histories
+                # Remove expired rolling histories.
                 while (
                     self.step_buckets
                     and self.step_buckets[0][0]
@@ -133,17 +153,40 @@ class PaySimFeatureEngineer:
                     )
 
                     for expired_account in expired_accounts:
-                        history = self.histories.get(
+
+                        origin_history = self.histories.get(
                             expired_account
                         )
 
                         if (
-                            history
-                            and history[-1][0] <= expired_step
+                            origin_history
+                            and origin_history[-1][0] <= expired_step
                         ):
                             del self.histories[expired_account]
 
+                        destination_history = (
+                            self.destination_histories.get(
+                                expired_account
+                            )
+                        )
+
+                        if (
+                            destination_history
+                            and destination_history[-1]
+                            <= expired_step
+                        ):
+                            del self.destination_histories[
+                                expired_account
+                            ]
+
+            # Track both originating and destination accounts
+            # for rolling-history cleanup.
             self.current_accounts.add(account)
+            self.current_accounts.add(destination)
+
+            # -------------------------------
+            # Originating account features
+            # -------------------------------
 
             history = self.histories.setdefault(
                 account,
@@ -159,10 +202,8 @@ class PaySimFeatureEngineer:
                 value for _, value in history
             ]
 
-            # Current transaction is included in velocity
             velocity = len(previous_amounts) + 1
 
-            # Compare current amount with previous transactions
             if len(previous_amounts) > 1:
                 mean = float(np.mean(previous_amounts))
                 std = float(np.std(previous_amounts))
@@ -179,8 +220,44 @@ class PaySimFeatureEngineer:
                 np.clip(zscore, -20.0, 20.0)
             )
 
-            # Update account history after calculating features
+            # -------------------------------
+            # Destination account features
+            # -------------------------------
+
+            destination_history = (
+                self.destination_histories.setdefault(
+                    destination,
+                    deque(),
+                )
+            )
+
+            while (
+                destination_history
+                and destination_history[0] < cutoff
+            ):
+                destination_history.popleft()
+
+            # Count previous destination transactions only.
+            destination_velocity = len(
+                destination_history
+            )
+
+            destination_count = self.destination_counts.get(
+                destination,
+                0,
+            )
+
+            # -------------------------------
+            # Update histories after features
+            # -------------------------------
+
             history.append((step, amount))
+
+            destination_history.append(step)
+
+            self.destination_counts[destination] = (
+                destination_count + 1
+            )
 
             category_index = TYPE_CATEGORIES.index(
                 transaction_type
@@ -189,6 +266,8 @@ class PaySimFeatureEngineer:
             feature_matrix[index, 0] = amount
             feature_matrix[index, 1] = velocity
             feature_matrix[index, 2] = zscore
+            feature_matrix[index, 3] = destination_velocity
+            feature_matrix[index, 4] = destination_count
 
             feature_matrix[
                 index,
@@ -203,7 +282,6 @@ class PaySimFeatureEngineer:
             index=df.index,
         )
 
-        # Keep identifiers and labels outside the ML feature matrix
         metadata = df[
             [
                 "step",

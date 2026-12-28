@@ -26,12 +26,25 @@ class ClusterAnalyzer:
             )
 
         required_metadata = {"type", "isFraud"}
-
         missing = required_metadata - set(metadata.columns)
 
         if missing:
             raise ValueError(
                 f"Missing metadata columns: {sorted(missing)}"
+            )
+
+        required_features = {
+            "amount",
+            "velocity_10_steps",
+            "amount_zscore_10_steps",
+            "destination_velocity_10_steps",
+            "destination_transaction_count",
+        }
+        missing_features = required_features - set(features.columns)
+
+        if missing_features:
+            raise ValueError(
+                f"Missing feature columns: {sorted(missing_features)}"
             )
 
         if not np.isfinite(
@@ -57,7 +70,6 @@ class ClusterAnalyzer:
         ):
 
             transaction_count = len(group)
-
             fraud_count = int(group["isFraud"].sum())
 
             type_distribution = (
@@ -70,18 +82,34 @@ class ClusterAnalyzer:
                 "cluster": int(cluster_id),
                 "is_noise": cluster_id == -1,
                 "transaction_count": transaction_count,
+
                 "average_amount": round(
                     float(group["amount"].mean()), 2
                 ),
                 "median_amount": round(
                     float(group["amount"].median()), 2
                 ),
+
                 "average_velocity": round(
                     float(group["velocity_10_steps"].mean()), 2
                 ),
                 "average_amount_zscore": round(
                     float(group["amount_zscore_10_steps"].mean()), 2
                 ),
+
+                "average_destination_velocity": round(
+                    float(group["destination_velocity_10_steps"].mean()), 2
+                ),
+                "median_destination_velocity": round(
+                    float(group["destination_velocity_10_steps"].median()), 2
+                ),
+                "average_destination_transaction_count": round(
+                    float(group["destination_transaction_count"].mean()), 2
+                ),
+                "median_destination_transaction_count": round(
+                    float(group["destination_transaction_count"].median()), 2
+                ),
+
                 "fraud_count": fraud_count,
                 "fraud_rate": round(
                     fraud_count / transaction_count, 4

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import numpy as np
+
 from sklearn.metrics import (
     accuracy_score,
+    average_precision_score,
+    balanced_accuracy_score,
     confusion_matrix,
     f1_score,
     precision_score,
@@ -37,7 +40,7 @@ class ModelEvaluator:
 
         if len(np.unique(actual)) < 2:
             raise ValueError(
-                "ROC-AUC requires both classes in actual labels"
+                "Evaluation requires both classes in actual labels"
             )
 
         tn, fp, fn, tp = confusion_matrix(
@@ -46,18 +49,63 @@ class ModelEvaluator:
             labels=[0, 1],
         ).ravel()
 
+        specificity = (
+            float(tn / (tn + fp))
+            if (tn + fp) > 0 else 0.0
+        )
+
+        false_positive_rate = (
+            float(fp / (fp + tn))
+            if (fp + tn) > 0 else 0.0
+        )
+
         results = {
             "sample_size": int(len(actual)),
-            "accuracy": float(accuracy_score(actual, predicted)),
+
+            "class_distribution": {
+                "non_fraud": int(np.sum(actual == 0)),
+                "fraud": int(np.sum(actual == 1)),
+                "fraud_percentage": float(
+                    np.mean(actual) * 100
+                ),
+            },
+
+            "accuracy": float(
+                accuracy_score(actual, predicted)
+            ),
+
+            "balanced_accuracy": float(
+                balanced_accuracy_score(actual, predicted)
+            ),
+
             "precision": float(
-                precision_score(actual, predicted, zero_division=0)
+                precision_score(
+                    actual,
+                    predicted,
+                    zero_division=0,
+                )
             ),
+
             "recall": float(
-                recall_score(actual, predicted, zero_division=0)
+                recall_score(
+                    actual,
+                    predicted,
+                    zero_division=0,
+                )
             ),
+
+            "specificity": specificity,
+
+            "false_positive_rate": false_positive_rate,
+
             "f1_score": float(
-                f1_score(actual, predicted, zero_division=0)
+                f1_score(
+                    actual,
+                    predicted,
+                    zero_division=0,
+                )
             ),
+
             "confusion_matrix": {
                 "true_negative": int(tn),
                 "false_positive": int(fp),
@@ -67,7 +115,10 @@ class ModelEvaluator:
         }
 
         if anomaly_scores is not None:
-            scores = np.asarray(anomaly_scores, dtype=np.float64)
+            scores = np.asarray(
+                anomaly_scores,
+                dtype=np.float64,
+            )
 
             if scores.ndim != 1 or len(scores) != len(actual):
                 raise ValueError(
@@ -75,10 +126,16 @@ class ModelEvaluator:
                 )
 
             if not np.isfinite(scores).all():
-                raise ValueError("Anomaly scores contain invalid values")
+                raise ValueError(
+                    "Anomaly scores contain invalid values"
+                )
 
             results["roc_auc"] = float(
                 roc_auc_score(actual, scores)
+            )
+
+            results["pr_auc"] = float(
+                average_precision_score(actual, scores)
             )
 
         return results

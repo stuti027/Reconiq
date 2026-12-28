@@ -304,6 +304,12 @@ def main() -> int:
             training_raw_scores,
             [0.95, 1.0 - 0.0013],
         )
+        print("Training raw score quantiles:")
+        for q in [0, 0.5, 0.90, 0.95, 0.99, 0.9987, 1.0]:
+            print(f"{q:.4f}: {np.quantile(training_raw_scores, q):.8f}")
+
+        print("Scores above zero:", np.count_nonzero(training_raw_scores > 0))
+        print("Scores below zero:", np.count_nonzero(training_raw_scores < 0))
         if (
             not np.isfinite(score_lower)
             or not np.isfinite(score_upper)
