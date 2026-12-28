@@ -26,7 +26,12 @@ class CaseServiceTest {
     @BeforeEach
     void setUp() {
         persistencePort = new InMemoryCasePersistencePort();
-        caseService = new CaseService(persistencePort, mock(AnomalyScoringClient.class));
+
+        caseService = new CaseService(
+                persistencePort,
+                mock(AnomalyScoringClient.class),
+                "http://localhost:8000"
+        );
     }
 
     @Test

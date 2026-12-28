@@ -69,7 +69,7 @@ public class AnomalyScoringClient {
         }
     }
 
-    public Optional<BigDecimal> scoreAndPersist(
+    public Optional<AnomalyResult> scoreAndPersist(
             AnomalyFeatures features) {
 
         try {
@@ -130,7 +130,9 @@ public class AnomalyScoringClient {
                     .body(AnomalyResponse.class);
 
             if (saved == null) {
-                log.warn("Anomaly persistence returned an empty response");
+                log.warn(
+                        "Anomaly persistence returned an empty response"
+                );
                 return Optional.empty();
             }
 
@@ -140,7 +142,14 @@ public class AnomalyScoringClient {
                     saved.anomalyId()
             );
 
-            return Optional.of(isolationForest.anomalyScore());
+            return Optional.of(new AnomalyResult(
+                    isolationForest.anomalyScore(),
+                    isAnomaly,
+                    dbscan.patternScore(),
+                    dbscan.patterns(),
+                    detectionMethod,
+                    dbscan.modelVersion()
+            ));
 
         } catch (RestClientException exception) {
             log.warn(
@@ -179,16 +188,26 @@ public class AnomalyScoringClient {
                 && score.compareTo(MAX_SCORE) <= 0;
     }
 
+    public record AnomalyResult(
+            BigDecimal anomalyScore,
+            boolean isAnomaly,
+            BigDecimal patternScore,
+            List<String> patterns,
+            String detectionMethod,
+            String modelVersion
+    ) {
+    }
+
     private record ScoreRequest(
-        BigDecimal amount,
+            BigDecimal amount,
 
-        @JsonProperty("velocity_10_steps")
-        Integer velocity10Steps,
+            @JsonProperty("velocity_10_steps")
+            Integer velocity10Steps,
 
-        @JsonProperty("amount_zscore_10_steps")
-        BigDecimal amountZscore10Steps,
+            @JsonProperty("amount_zscore_10_steps")
+            BigDecimal amountZscore10Steps,
 
-        String type
+            String type
     ) {
     }
 
