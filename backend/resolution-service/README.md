@@ -1,8 +1,6 @@
 # Resolution Service — Phase 5
 
-The resolution service accepts Phase 4 investigation results, applies the
-straight-through processing (STP) rules, records case-state transitions, and
-provides supervisor review operations.
+The resolution service accepts Phase 4 investigation results, applies the straight-through processing (STP) rules, records case-state transitions, and provides supervisor review operations.
 
 ## Workflow finite state machine
 
@@ -22,25 +20,24 @@ stateDiagram-v2
     REJECTED --> INVESTIGATING: reopen
 ```
 
-The Phase 4 callback starts an `OPEN` case's investigation before applying the
-result. Repeated callbacks for a case already past `OPEN`/`INVESTIGATING` are
-acknowledged without adding transitions, making Phase 4's at-least-once
-delivery safe to retry.
+The Phase 4 callback starts an `OPEN` case's investigation before applying the result. Repeated callbacks for a case already past `OPEN`/`INVESTIGATING` are acknowledged without adding transitions, making Phase 4's at-least-once delivery safe to retry.
 
 ### STP thresholds
 
-The rule engine auto-resolves only `RESOLVED` results with cited evidence when
-both the canonical discrepancy amount and the case anomaly score are within
-their configured limits. Other outcomes go to `PENDING_REVIEW`.
+The rule engine auto-resolves only `RESOLVED` results with cited evidence when both the canonical discrepancy amount and the case anomaly score are within their configured limits. Other outcomes go to `PENDING_REVIEW`.
 
 | Property | Default | Meaning |
 | --- | ---: | --- |
 | `reconiq.stp.max-auto-resolve-amount` | `10.00` | Maximum discrepancy amount for automatic resolution |
-| `reconiq.stp.max-anomaly-score` | `0.75` | Maximum anomaly score for automatic resolution |
+| `reconiq.stp.max-anomaly-score` | `0.70` | Scores at or above this value require manual review |
 
 Set these Spring properties in `application.properties`, environment-backed
-configuration, or command-line arguments to override the defaults. The
-comparison includes the configured boundary (`<=`).
+configuration, or command-line arguments to override the defaults. Automatic
+resolution requires the anomaly score to be strictly below the configured
+limit, matching the anomaly service's inclusive `>= 0.7` escalation threshold.
+
+Cases may provide `anomalyFeatures` (`amount`, `velocity_10_steps`,
+`amount_zscore_10_steps`, and `type`) when created. The resolution service posts these features to `ANOMALY_SERVICE_URL` (default `http://localhost:8001`) and stores the returned score. If the service is unavailable or returns an invalid score, the case is assigned `1.0` so it requires manual review. Existing requests with an explicit `anomalyScore` remain supported and do not call the anomaly service.
 
 ## HTTP API
 
