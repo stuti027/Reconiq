@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -46,6 +47,8 @@ public class NormalizationApp {
     private static final AtomicReference<WriterLoop> writerLoopRef = new AtomicReference<>();
 
     public static void main(String[] args) {
+        // Postgres rejects the JDK's legacy zone name Asia/Calcutta, so never depend on the host zone.
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         AppConfig config = AppConfig.fromEnv();
         log.info("Starting normalization-service: {}", config.summary());
 
