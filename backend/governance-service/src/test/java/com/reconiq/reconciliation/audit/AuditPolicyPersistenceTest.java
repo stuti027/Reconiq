@@ -14,7 +14,7 @@ import org.springframework.web.context.support.ServletRequestHandledEvent;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @DataJpaTest
-@Import({AuditService.class, AuditRecordSigner.class})
+@Import({AuditService.class, AuditVerifyService.class, AuditRecordSigner.class, AuditCheckpointStore.class})
 class AuditPolicyPersistenceTest {
 
     @Autowired

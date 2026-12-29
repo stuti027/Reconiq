@@ -32,7 +32,18 @@ export interface AuditVerifyResult {
   passed: boolean;
   /** Null when all pass, or when the fault is not at one record, for example when the newest records are missing. */
   firstFailedId: number | null;
-  problem?: "RECORD_ALTERED" | "RECORDS_MISSING" | "ORDER_CHANGED" | "LINK_BROKEN" | "CHAIN_HEAD_INVALID" | null;
+  problem?:
+    | "RECORD_ALTERED"
+    | "RECORDS_MISSING"
+    | "ORDER_CHANGED"
+    | "LINK_BROKEN"
+    | "CHAIN_HEAD_INVALID"
+    | "HISTORY_ROLLED_BACK"
+    | "CHECKPOINT_MISSING"
+    | "CHECKPOINT_INVALID"
+    | "CHECKPOINT_UNAVAILABLE"
+    | "CHECKPOINT_NOT_CONFIGURED"
+    | null;
 }
 
 export interface AuditSummary {

@@ -7,7 +7,9 @@ package com.reconiq.reconciliation.audit;
  *                      (the newest records are missing, or the chain head is damaged)
  * @param problem       what went wrong, or null when all pass
  * @param chainLength   number of records the signed chain head says exist (without records older than the chain)
- * @param chainHead     hash of the newest record. Noting it outside the database allows a later comparison.
+ * @param chainHead     hash of the newest record
+ * @param checkpointSequence how far the trail had reached according to the checkpoint outside the database, or null
+ *                      when there is no genuine checkpoint
  */
 public record AuditVerifyResponse(
         int checked,
@@ -15,7 +17,13 @@ public record AuditVerifyResponse(
         Long firstFailedId,
         Problem problem,
         Long chainLength,
-        String chainHead) {
+        String chainHead,
+        Long checkpointSequence) {
+
+    AuditVerifyResponse withCheckpoint(AuditCheckpoint checkpoint, Problem found) {
+        return new AuditVerifyResponse(checked, found == null, firstFailedId, found, chainLength, chainHead,
+                checkpoint == null ? null : checkpoint.sequence());
+    }
 
     public enum Problem {
         /** A stored field, hash, or signature was changed. */
@@ -27,6 +35,16 @@ public record AuditVerifyResponse(
         /** A record does not follow from the one before it. */
         LINK_BROKEN,
         /** The signed chain head is missing, altered, or does not match the records. */
-        CHAIN_HEAD_INVALID
+        CHAIN_HEAD_INVALID,
+        /** The database no longer holds a record the checkpoint names: it was emptied or an older copy was restored. */
+        HISTORY_ROLLED_BACK,
+        /** The checkpoint file is gone. */
+        CHECKPOINT_MISSING,
+        /** The checkpoint file was changed, or was signed with another key. */
+        CHECKPOINT_INVALID,
+        /** The checkpoint file cannot be opened. */
+        CHECKPOINT_UNAVAILABLE,
+        /** No checkpoint folder is set, so an emptied or restored database could not be noticed. */
+        CHECKPOINT_NOT_CONFIGURED
     }
 }

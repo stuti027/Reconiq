@@ -283,7 +283,7 @@ unchanged, so governance-service checks the real user's token too. Non-admins ge
 | Endpoint | Passes on to | Returns |
 |---|---|---|
 | `GET /api/reporting/audit?from&to&eventType&actor&source&page&size` | `GET /api/admin/audit` (only these 7 parameters) | Governance-service's page unchanged (section 4) |
-| `POST /api/reporting/audit/verify` | `POST /api/admin/audit/verify` | `{ "checked": 25, "passed": true, "firstFailedId": null, "problem": null, "chainLength": 25, "chainHead": "9f2c..." }` |
+| `POST /api/reporting/audit/verify` | `POST /api/admin/audit/verify` | `{ "checked": 25, "passed": true, "firstFailedId": null, "problem": null, "chainLength": 25, "chainHead": "9f2c...", "checkpointSequence": 25 }` |
 | `GET /api/reporting/audit/summary` | pages through `GET /api/admin/audit` (100 a page, at most 2000 records) | `{ "total": 128, "approvals": 4, "rejections": 1, "countedRecords": 128, "lastOccurredAt": "2026-12-14T05:11:00Z" }` |
 
 - `summary` exists because governance-service has no per-action count. `approvals` / `rejections` count records with
@@ -416,4 +416,4 @@ Request bodies (the reviewer is **never** in the body; it comes from the logged-
 |---|---|---|
 | `GET /api/auth/me` | 8.3 | Built (14 Dec): `{ "authType", "subject", "issuer" }`. No `username` or `roles`, and no CORS, so the dashboard uses `GET /api/reporting/me` (2.11) instead (21 Dec, 7.10). |
 | `GET /api/admin/audit?from&to&eventType&actor&source&page&size` | 8.5 | `{items, page, size, total, totalRecords, totalPages}`, newest first; item `{id, occurredAt, eventType (USER/SYSTEM), actor?, actorRoles?, action, source?, details?}` (`?` = may be null). Full rules: `backend/governance-service/README.md`. |
-| `POST /api/admin/audit/verify` | 8.6 | `{ "checked": 120, "passed": true, "firstFailedId": null, "problem": null, "chainLength": 120, "chainHead": "9f2c..." }`: records checked in ascending id order; deleted and reordered records fail too. |
+| `POST /api/admin/audit/verify` | 8.6 | `{ "checked": 120, "passed": true, "firstFailedId": null, "problem": null, "chainLength": 120, "chainHead": "9f2c...", "checkpointSequence": 120 }`: records checked in ascending id order; deleted and reordered records fail too, and so does an emptied or restored database (compared with a signed checkpoint outside it). |

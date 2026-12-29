@@ -52,3 +52,6 @@ audit:
     public-key: ${AUDIT_SIGNING_PUBLIC_KEY:}
     private-key-path: ${AUDIT_SIGNING_PRIVATE_KEY_PATH:}
     public-key-path: ${AUDIT_SIGNING_PUBLIC_KEY_PATH:}
+  checkpoint:
+    # A folder that is not on the database's storage and not in its backups.
+    directory: ${AUDIT_CHECKPOINT_DIR:}

@@ -17,6 +17,12 @@
 # variable. On Linux the file must be readable by the container's user (uid 10001):
 #   sudo chown 10001 audit-signing-private.pem && sudo chmod 400 audit-signing-private.pem
 #
+# Create the audit checkpoint once, on a new installation or the first time this version runs. Same -f options, then:
+#   run --rm governance-service --audit.checkpoint.initialize=true
+# Until then no audit event is accepted and the integrity check fails. The checkpoint shows that the audit database was
+# emptied or restored, so it must not be stored or backed up with the database. By default it is a Docker volume on this
+# machine. For real use set AUDIT_CHECKPOINT_DIR to a folder on other storage (governance-service README, "Checkpoint").
+#
 # resolution-service has no login of its own: whoever reaches it can approve or delete cases. So its port is not
 # published. Reviews go through reporting-service, which allows only signed-in reviewers. If Phase 3 runs on this
 # machine and must create cases here, publish the port to this machine only, in a local override file:
@@ -100,6 +106,9 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-reconiq}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       AUDIT_SIGNING_PRIVATE_KEY_PATH: /run/secrets/audit_signing_private_key
+      AUDIT_CHECKPOINT_DIR: /var/lib/reconiq/audit-checkpoint
+    volumes:
+      - ${AUDIT_CHECKPOINT_DIR:-audit-checkpoint}:/var/lib/reconiq/audit-checkpoint
     secrets:
       - audit_signing_private_key
     depends_on:
@@ -109,6 +118,10 @@ services:
       - "8092:8092"
     networks:
       - reconiq-net
+
+# Separate from the database volume. Never back them up or restore them together.
+volumes:
+  audit-checkpoint:
 
 secrets:
   audit_signing_private_key:

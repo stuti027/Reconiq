@@ -63,6 +63,13 @@ function integrityOf(record: AuditRecord, result: AuditVerifyResult | null): { t
 function failureText(result: AuditVerifyResult): string {
   const { problem, firstFailedId } = result;
   const checked = `(${formatCount(result.checked)} checked)`;
+  if (problem === "HISTORY_ROLLED_BACK") return `The audit database was emptied or restored to an older copy ${checked}`;
+  if (problem === "CHECKPOINT_NOT_CONFIGURED") {
+    return `Not confirmed: no checkpoint is set up, so a deleted or restored trail would go unnoticed ${checked}`;
+  }
+  if (problem === "CHECKPOINT_MISSING" || problem === "CHECKPOINT_INVALID" || problem === "CHECKPOINT_UNAVAILABLE") {
+    return `Not confirmed: the checkpoint outside the database is missing, altered or unreadable ${checked}`;
+  }
   if (firstFailedId == null) {
     return problem === "RECORDS_MISSING"
       ? `The newest records are missing ${checked}`
@@ -161,7 +168,7 @@ function AuditBody() {
     ? verifyError
     : verify
       ? verify.passed
-        ? "Every record's hash and signature verified"
+        ? "Every record verified, and none are missing"
         : failureText(verify)
       : "Press \"Run integrity check\"";
 

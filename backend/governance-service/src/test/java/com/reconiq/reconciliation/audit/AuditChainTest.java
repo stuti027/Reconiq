@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,9 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.reconiq.reconciliation.audit.AuditVerifyResponse.Problem;
 
-/** Deleted, reordered, and altered audit records must all be found by the verification. */
+/**
+ * Deleted, reordered, and altered audit records must all be found from the database alone.
+ * AuditCheckpointTest covers what only the checkpoint outside the database can show.
+ */
 @DataJpaTest
-@Import({AuditService.class, AuditVerifyService.class, AuditRecordSigner.class})
+@Import({AuditService.class, AuditVerifyService.class, AuditRecordSigner.class,
+        AuditCheckpointStore.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AuditChainTest {
 
@@ -44,7 +49,9 @@ class AuditChainTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    /** Also afterwards: other test classes can share this database. */
     @BeforeEach
+    @AfterEach
     void clear() {
         records.deleteAll();
         heads.deleteAll();
@@ -57,7 +64,7 @@ class AuditChainTest {
         assertEquals(List.of(1L, 2L, 3L), chain.stream().map(AuditRecord::getSequenceNumber).toList());
         assertEquals(chain.get(0).getRecordHash(), chain.get(1).getPreviousHash());
         assertEquals(chain.get(1).getRecordHash(), chain.get(2).getPreviousHash());
-        AuditVerifyResponse result = verifyService.verifyAll();
+        AuditVerifyResponse result = verifyService.verifyChain();
         assertTrue(result.passed());
         assertNull(result.problem());
         assertEquals(3L, result.chainLength());
@@ -130,7 +137,7 @@ class AuditChainTest {
             clear();
             long id = auditService.recordSystemEvent(
                     "asha", "REVIEWER", "APPROVE", "reporting-service", "caseId=1").getId();
-            assertTrue(verifyService.verifyAll().passed());
+            assertTrue(verifyService.verifyChain().passed());
             jdbc.update("update audit_records set " + change + " where id = ?", id);
 
             assertProblem(Problem.RECORD_ALTERED, id);
@@ -154,10 +161,10 @@ class AuditChainTest {
     void recordsFromBeforeTheChainStayValidAndAreProtectedOnceItStarts() {
         AuditRecord oldest = writeUnchained("LOGIN");
         AuditRecord older = writeUnchained("APPROVE");
-        assertTrue(verifyService.verifyAll().passed());
+        assertTrue(verifyService.verifyChain().passed());
 
         AuditRecord first = write(1).get(0);
-        AuditVerifyResponse result = verifyService.verifyAll();
+        AuditVerifyResponse result = verifyService.verifyChain();
         assertTrue(result.passed());
         assertEquals(3, result.checked());
         assertEquals(1L, result.chainLength());
@@ -182,8 +189,19 @@ class AuditChainTest {
         assertProblem(Problem.ORDER_CHANGED, copy);
     }
 
-    private void assertProblem(Problem problem, Long firstFailedId) {
+    @Test
+    void withoutACheckpointFolderEventsAreStoredButTheVerificationDoesNotPass() {
+        write(1);
+
+        assertTrue(verifyService.verifyChain().passed());
         AuditVerifyResponse result = verifyService.verifyAll();
+        assertEquals(false, result.passed());
+        assertEquals(Problem.CHECKPOINT_NOT_CONFIGURED, result.problem());
+        assertNull(result.checkpointSequence());
+    }
+
+    private void assertProblem(Problem problem, Long firstFailedId) {
+        AuditVerifyResponse result = verifyService.verifyChain();
         assertEquals(false, result.passed());
         assertEquals(problem, result.problem());
         assertEquals(firstFailedId, result.firstFailedId());

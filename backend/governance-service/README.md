@@ -138,7 +138,37 @@ Records written before the chain existed keep their original hash. The first cha
 
 If the chain head is deleted or altered, new events are refused instead of starting a new chain, because that would hide the damage. Review actions still succeed; reporting-service logs that the audit write failed.
 
-**Limit:** somebody who can write to the database can restore an older copy of both tables, or empty both, and what remains is consistent in itself. To detect that, note `chainLength` and `chainHead` outside the database and compare them later: the length must never go down.
+Somebody who can write to the database can restore an older copy of both tables, or empty both, and what remains is consistent in itself. Nothing stored in the same database can show that. The checkpoint does.
+
+### Checkpoint
+
+After every event the service writes the newest sequence number and hash, signed with the audit key, to `audit-checkpoint.json` in the folder `AUDIT_CHECKPOINT_DIR`. The verification passes only when the database still holds the record the checkpoint names. New events are refused under the same condition, so a rollback cannot be covered up by writing more events.
+
+Create the checkpoint once, on a new installation or when upgrading. The trail must pass every other check first:
+
+```text
+java -jar governance-service.jar --audit.checkpoint.initialize=true
+```
+
+The service then stops. Start it normally afterwards. It never creates a missing checkpoint by itself, so deleting the checkpoint and the database together is detected as well. An existing checkpoint is never replaced. What was deleted before the first checkpoint cannot be found out.
+
+| Situation | Verification | New events |
+|---|---|---|
+| Folder not set | fails, `CHECKPOINT_NOT_CONFIGURED` | accepted |
+| Checkpoint deleted | fails, `CHECKPOINT_MISSING` | refused |
+| Checkpoint edited, or signed with another key | fails, `CHECKPOINT_INVALID` | refused |
+| Checkpoint cannot be opened | fails, `CHECKPOINT_UNAVAILABLE` | refused |
+| Database emptied or an older copy restored | fails, `HISTORY_ROLLED_BACK` | refused |
+| Service stopped between storing an event and writing the checkpoint | passes | accepted, the checkpoint catches up |
+
+**Where to keep it.** The checkpoint helps only if whoever can change the database cannot also change it:
+
+- Put the folder on other storage than the database, with other access rights, and leave it out of the database's backups. The default in Docker is a separate volume on the same machine, which is enough for development only.
+- Keep the signing key away from the database too. Whoever has the key can sign anything.
+- **Limit:** restoring an old database *and* the old checkpoint from the same moment is not detected, because both are genuine. An ordinary folder cannot prevent that. For protection against somebody who controls the whole machine, also send the checkpoints to storage that only allows adding, such as a log server or object storage with a retention lock. The service logs each one as `Audit checkpoint <sequence> <hash>`. The verification response has `checkpointSequence`, which must never be lower than one noted before.
+- Run one instance of the service per checkpoint folder.
+
+**After restoring a backup on purpose,** the verification fails as intended. Keep the old checkpoint file as evidence of how far the trail had reached, move it out of the folder, and create a new checkpoint. That is recorded in the trail as `CHECKPOINT_CREATED`.
 
 Successful verification:
 
@@ -149,7 +179,8 @@ Successful verification:
   "firstFailedId": null,
   "problem": null,
   "chainLength": 25,
-  "chainHead": "9f2c..."
+  "chainHead": "9f2c...",
+  "checkpointSequence": 25
 }
 ```
 
@@ -162,18 +193,20 @@ Failed verification:
   "firstFailedId": 12,
   "problem": "RECORDS_MISSING",
   "chainLength": 26,
-  "chainHead": "9f2c..."
+  "chainHead": "9f2c...",
+  "checkpointSequence": 26
 }
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
 | `checked` | integer | Number of records examined. |
-| `passed` | boolean | `true` only when every record's hash, signature, and place in the chain are valid, and the chain head matches. |
+| `passed` | boolean | `true` only when every record's hash, signature, and place in the chain are valid, the chain head matches, and the database holds the record the checkpoint names. |
 | `firstFailedId` | integer or null | Id of the first failing record in ascending id order. `null` when all pass, or when the fault is not at one record. |
-| `problem` | string or null | `RECORD_ALTERED`, `RECORDS_MISSING` (before `firstFailedId`, or the newest ones when it is `null`), `ORDER_CHANGED`, `LINK_BROKEN`, or `CHAIN_HEAD_INVALID`. |
+| `problem` | string or null | `RECORD_ALTERED`, `RECORDS_MISSING` (before `firstFailedId`, or the newest ones when it is `null`), `ORDER_CHANGED`, `LINK_BROKEN`, `CHAIN_HEAD_INVALID`, or one of the problems listed under "Checkpoint". |
 | `chainLength` | integer or null | Number of chained records according to the signed head. `null` before the first one. |
 | `chainHead` | string or null | Hash of the newest record. |
+| `checkpointSequence` | integer or null | Sequence number in the checkpoint. `null` when there is no genuine checkpoint. |
 
 ## Audit signing key
 

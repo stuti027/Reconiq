@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -30,6 +31,8 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -39,8 +42,18 @@ import jakarta.persistence.EntityManager;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(AuditIntegrityCorrectnessTest.OAuthTestConfig.class)
+@Import({AuditIntegrityCorrectnessTest.OAuthTestConfig.class, AuditTestCheckpoint.class})
 class AuditIntegrityCorrectnessTest {
+
+    private static Path checkpointFolder;
+
+    @DynamicPropertySource
+    static void checkpoint(DynamicPropertyRegistry registry) {
+        checkpointFolder = AuditTestCheckpoint.useNewFolder(registry);
+    }
+
+    @Autowired
+    private AuditTestCheckpoint checkpoint;
 
     @Autowired
     private MockMvc mockMvc;
@@ -55,9 +68,6 @@ class AuditIntegrityCorrectnessTest {
     private AuditRecordRepository auditRecordRepository;
 
     @Autowired
-    private AuditChainHeadRepository chainHeadRepository;
-
-    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -65,8 +75,7 @@ class AuditIntegrityCorrectnessTest {
 
     @BeforeEach
     void clear() {
-        auditRecordRepository.deleteAll();
-        chainHeadRepository.deleteAll();
+        checkpoint.startNewTrail(checkpointFolder);
     }
 
     @Test
@@ -168,6 +177,7 @@ class AuditIntegrityCorrectnessTest {
         assertStillValid(millis);
         assertStillValid(micros);
 
+        checkpoint.startFromStoredRecords(checkpointFolder);
         mockMvc.perform(post("/api/admin/audit/verify").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.checked").value(3))

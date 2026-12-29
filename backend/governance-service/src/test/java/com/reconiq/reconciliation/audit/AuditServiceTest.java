@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DataJpaTest
-@Import({AuditService.class, AuditRecordSigner.class})
+@Import({AuditService.class, AuditVerifyService.class, AuditRecordSigner.class, AuditCheckpointStore.class})
 class AuditServiceTest {
 
     @Autowired

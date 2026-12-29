@@ -3,6 +3,7 @@ package com.reconiq.reconciliation.audit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -31,7 +32,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers(disabledWithoutDocker = true)
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({AuditService.class, AuditVerifyService.class, AuditRecordSigner.class})
+@Import({AuditService.class, AuditVerifyService.class, AuditRecordSigner.class,
+        AuditCheckpointStore.class, AuditTestCheckpoint.class})
 @DirtiesContext // Closes the connections before the container stops.
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AuditChainConcurrencyTest {
@@ -39,8 +41,11 @@ class AuditChainConcurrencyTest {
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
+    private static Path checkpointFolder;
+
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
+        checkpointFolder = AuditTestCheckpoint.useNewFolder(registry);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
@@ -54,15 +59,11 @@ class AuditChainConcurrencyTest {
     private AuditVerifyService verifyService;
 
     @Autowired
-    private AuditRecordRepository records;
-
-    @Autowired
-    private AuditChainHeadRepository heads;
+    private AuditTestCheckpoint checkpoint;
 
     @RepeatedTest(5)
     void simultaneousWritersProduceOneUnbrokenChain() throws Exception {
-        records.deleteAll();
-        heads.deleteAll();
+        checkpoint.startNewTrail(checkpointFolder);
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
             List<Callable<AuditRecord>> writers = new ArrayList<>();
@@ -81,5 +82,6 @@ class AuditChainConcurrencyTest {
         assertTrue(result.passed(), () -> "problem: " + result.problem());
         assertEquals(40, result.checked());
         assertEquals(40L, result.chainLength());
+        assertEquals(40L, result.checkpointSequence());
     }
 }
