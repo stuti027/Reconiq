@@ -18,9 +18,15 @@ $stats = Get-Api "/api/reporting/transactions/stats"
 $filtered = Get-Api "/api/reporting/transactions?source=BANK&currency=INR&from=2026-08-19T18:30:00Z&to=2026-08-20T18:30:00Z&size=1"
 $detail = Get-Api "/api/reporting/transactions/evt_gw_curr_001"
 $inv = Get-Api "/api/reporting/investigations/stats"
+$match = Get-Api "/api/reporting/reconciliation/summary"
+$anomalies = (Get-Api "/api/reporting/anomalies/stats").anomalies
 
 function Stage($key) { return ($funnel.stages | Where-Object { $_.key -eq $key }).count }
 function KeyCount($list, $key) { return ($list | Where-Object { $_.key -eq $key }).count }
+
+# Latest Phase 3 result per event, and latest Phase 6 result per event.
+$latestMatch = "(SELECT DISTINCT ON (e) e, status FROM (SELECT gateway_event_id AS e, status, matched_at, match_id FROM reconciliation.match_results UNION ALL SELECT bank_event_id, status, matched_at, match_id FROM reconciliation.match_results) x WHERE e IS NOT NULL ORDER BY e, matched_at DESC, match_id DESC) m"
+$latestAnomaly = "(SELECT DISTINCT ON (event_id) * FROM anomaly_detection.anomaly_results ORDER BY event_id, created_at DESC, anomaly_id DESC) a"
 
 $checks = @(
     @("P1", "Events ingested", "SELECT count(*) FROM ingestion.raw_transaction_events", $overview.eventsIngested),
@@ -45,6 +51,14 @@ $checks = @(
     @("P2", "Latency median (s)", "SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM c.processed_at - r.ingested_at))::numeric, 3) FROM normalization.canonical_transactions c JOIN ingestion.raw_transaction_events r USING (event_id)", $stats.normalizationLatency.medianSeconds),
     @("P2", "Latency max (s)", "SELECT round(max(extract(epoch FROM c.processed_at - r.ingested_at)), 3) FROM normalization.canonical_transactions c JOIN ingestion.raw_transaction_events r USING (event_id)", $stats.normalizationLatency.maxSeconds),
     @("P2", "BANK + INR on 20 Aug (IST)", "SELECT count(*) FROM normalization.canonical_transactions WHERE source = 'BANK' AND amount_currency = 'INR' AND event_timestamp >= '2026-08-19T18:30:00Z' AND event_timestamp < '2026-08-20T18:30:00Z'", $filtered.total),
+    @("P2", "Transactions with a match result", "SELECT count(*) FROM $latestMatch", $match.withResult),
+    @("P2", "Unmatched", "SELECT count(*) FROM $latestMatch WHERE status = 'UNMATCHED'", (KeyCount $match.byStatus "UNMATCHED")),
+    @("P1", "Match rate", "SELECT round(count(*) FILTER (WHERE status LIKE 'MATCHED%')::numeric / (SELECT count(*) FROM normalization.canonical_transactions), 4) FROM $latestMatch", $overview.matchRate),
+    @("P1", "Funnel: matched", "SELECT count(*) FROM $latestMatch WHERE status LIKE 'MATCHED%'", (Stage "MATCHED")),
+    @("Anomalies", "Scored", "SELECT count(DISTINCT event_id) FROM anomaly_detection.anomaly_results", $anomalies.scored),
+    @("Anomalies", "Flagged", "SELECT count(*) FROM $latestAnomaly WHERE is_anomaly", $anomalies.flagged),
+    @("Anomalies", "Flagged by a pattern", "SELECT count(*) FROM $latestAnomaly WHERE is_anomaly AND pattern_score > 0", $anomalies.flaggedByPattern),
+    @("Anomalies", "Anomaly rate", "SELECT round(avg(is_anomaly::int), 4) FROM $latestAnomaly", $anomalies.anomalyRate),
     @("P2", "evt_gw_curr_001 amount", "SELECT amount_value || ' ' || amount_currency FROM normalization.canonical_transactions WHERE event_id = 'evt_gw_curr_001'", ($detail.canonical.amount.value + " " + $detail.canonical.amount.currency)),
     @("P3", "Cases DELIVERED (B's page)", "SELECT count(*) FROM investigation.cases WHERE status = 'DELIVERED'", (KeyCount $inv.byStage "DELIVERED")),
     @("P3", "Past cases stored (B's page)", "SELECT count(*) FROM investigation.past_cases", $inv.pastCasesStored)

@@ -65,7 +65,7 @@ Full reporting-service suite: 138 tests, 0 failures, 0 skipped (database tests i
 | "Auto-resolved", "Approved / Rejected" (Review Queue) and "Closed" (Overview, funnel) still say `PHASE5_NOT_PERSISTED` | Phase 5 now stores cases (schema `resolution`). Reporting needs a decision on how to read those counts: Phase 5's API or its tables. |
 | Review "Reason" column shows "—" | Phase 5's case list has no reason field. |
 | Case details still show the old state just after approve | Cosmetic: the panel also says "This case is no longer in the waiting queue". |
-| Anomaly page | Waits for Phase 6. |
+| Anomaly page | Done after this run (part 7.6.4), once Phase 6 was in `main`. |
 | Phase 3 → Phase 4 link | Phase 3 does not call Phase 4 yet. In this run, cases were created through Phase 5's API. |
 | Docker path in Keycloak mode | Compose settings are in place (`OIDC_JWK_SET_URI`, build args), but this run used jars and the Vite dev server. |
 | `npm audit` warnings in the frontend | Not looked at yet. |
