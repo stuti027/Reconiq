@@ -7,13 +7,18 @@ affect these results. One test class calls the real Gemini embedding API.
 
 import math
 import os
+import threading
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from unittest import mock
 
 from app.main import connect
+from app.tools import similar_cases
 from app.tools.similar_cases import (
     EMBEDDING_DIMENSIONS,
+    SCHEMA_SQL,
     describe_case,
     find_similar_cases,
     save_resolved_case,
@@ -163,6 +168,30 @@ class WriteRulesTest(PastCasesTestBase):
         embedder = FakeEmbedder({stored_text("d", "r"): [1.0, 0.0, 0.0]})
         with self.assertRaises(psycopg.errors.DataException):
             save_resolved_case(self.new_case_id(), "RESOLVED", ["T"], "d", "r", embedder=embedder)
+
+
+class CreateTableTest(unittest.TestCase):
+    def test_investigations_starting_together_can_all_create_the_table(self) -> None:
+        """On a new database the first investigations run at the same time, and each one creates the table."""
+        for _ in range(5):
+            schema = "past_cases_test_" + uuid.uuid4().hex
+            start = threading.Barrier(4)
+
+            def create() -> None:
+                start.wait(timeout=10)
+                similar_cases.ensure_past_cases_table()
+
+            try:
+                with (
+                    mock.patch.object(similar_cases, "SCHEMA_SQL", SCHEMA_SQL.replace("investigation", schema)),
+                    mock.patch.object(similar_cases, "_table_ready", False),
+                    ThreadPoolExecutor(4) as pool,
+                ):
+                    for done in [pool.submit(create) for _ in range(4)]:
+                        done.result(timeout=30)
+            finally:
+                with connect() as conn:
+                    conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
 
 
 class DescribeCaseTest(unittest.TestCase):

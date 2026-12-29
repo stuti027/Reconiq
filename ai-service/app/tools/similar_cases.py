@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS investigation.past_cases (
 );
 """
 
+# Any fixed number, the same in every process: it names the lock held while the table is created.
+_CREATE_TABLE_LOCK = 4_040_001
+
 _table_ready = False
 
 
@@ -170,12 +173,14 @@ def save_resolved_case(
 def ensure_past_cases_table() -> None:
     """Create the investigation schema and past_cases table if missing. Runs the DDL once per process.
 
-    Uses its own connection, so it never commits a transaction a caller has open.
+    Uses its own connection, so it never commits a transaction a caller has open. The lock makes investigations that
+    start together take turns: Postgres can fail one of two simultaneous CREATE ... IF NOT EXISTS statements.
     """
     global _table_ready
     if _table_ready:
         return
     with connect() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (_CREATE_TABLE_LOCK,))
         conn.execute(SCHEMA_SQL)
     _table_ready = True
 
