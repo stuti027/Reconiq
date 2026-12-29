@@ -1,6 +1,7 @@
 package com.reconiq.reconciliation.audit;
 
 import com.reconiq.reconciliation.security.SecurityConfig;
+import com.reconiq.reconciliation.security.TokenRoles;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -15,10 +16,15 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.Instant;
+import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -44,62 +50,64 @@ class AuditControllerTest {
     }
 
     @Test
-    void authenticatedCallerCanRecordSystemEvent() throws Exception {
-        AuditRecord saved = new AuditRecord();
-        saved.setOccurredAt(Instant.parse("2026-09-06T10:00:00Z"));
-        saved.setEventType("SYSTEM");
-        saved.setAction("MATCH_FAILED");
-        saved.setSource("PHASE_3");
-        saved.setDetails("transaction TXN00006");
-        when(auditService.recordSystemEvent(null, "MATCH_FAILED", "PHASE_3", "transaction TXN00006"))
-                .thenReturn(saved);
+    void reviewerEventIsRecordedUnderTheVerifiedUsername() throws Exception {
+        whenSaved("asha");
 
         mockMvc.perform(post("/api/audit/system-events")
-                        .with(jwt())
+                        .with(caller("asha", "REVIEWER"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"action\":\"MATCH_FAILED\",\"source\":\"PHASE_3\",\"details\":\"transaction TXN00006\"}"))
+                        .content("{\"action\":\"APPROVE\",\"source\":\"reporting-service\",\"details\":\"caseId=int-001\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.eventType").value("SYSTEM"))
-                .andExpect(jsonPath("$.action").value("MATCH_FAILED"))
-                .andExpect(jsonPath("$.source").value("PHASE_3"));
+                .andExpect(jsonPath("$.actor").value("asha"));
 
-        verify(auditService).recordSystemEvent(null, "MATCH_FAILED", "PHASE_3", "transaction TXN00006");
+        verify(auditService).recordSystemEvent("asha", "APPROVE", "reporting-service", "caseId=int-001");
     }
 
     @Test
-    void authenticatedCallerCanRecordSystemEventWithActor() throws Exception {
-        AuditRecord saved = new AuditRecord();
-        saved.setOccurredAt(Instant.parse("2026-09-06T10:00:00Z"));
-        saved.setEventType("SYSTEM");
-        saved.setActor("asha");
-        saved.setAction("APPROVE");
-        saved.setSource("reporting-service");
-        saved.setDetails("caseId=int-001; reviewer=asha");
-        when(auditService.recordSystemEvent(
-                "asha",
-                "APPROVE",
-                "reporting-service",
-                "caseId=int-001; reviewer=asha"))
-                .thenReturn(saved);
+    void actorAndRoleInTheBodyAreIgnored() throws Exception {
+        whenSaved("asha");
 
+        mockMvc.perform(post("/api/audit/system-events")
+                        .with(caller("asha", "REVIEWER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"actor":"admin","role":"ADMIN","roles":["ADMIN"],"actorRoles":"ADMIN",
+                                 "action":"APPROVE","source":"reporting-service","details":"caseId=int-001"}
+                                """))
+                .andExpect(status().isOk());
+
+        verify(auditService).recordSystemEvent("asha", "APPROVE", "reporting-service", "caseId=int-001");
+        verifyNoMoreInteractions(auditService);
+    }
+
+    @Test
+    void callersWithoutTheReviewerRoleCannotSubmitEvents() throws Exception {
+        for (String role : List.of("VIEWER", "ADMIN", "SOMETHING_ELSE")) {
+            mockMvc.perform(post("/api/audit/system-events")
+                            .with(caller("vik", role))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"actor\":\"asha\",\"action\":\"APPROVE\"}"))
+                    .andExpect(status().isForbidden());
+        }
         mockMvc.perform(post("/api/audit/system-events")
                         .with(jwt())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"actor":"asha","action":"APPROVE","source":"reporting-service","details":"caseId=int-001; reviewer=asha"}
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.eventType").value("SYSTEM"))
-                .andExpect(jsonPath("$.actor").value("asha"))
-                .andExpect(jsonPath("$.action").value("APPROVE"))
-                .andExpect(jsonPath("$.source").value("reporting-service"))
-                .andExpect(jsonPath("$.details").value("caseId=int-001; reviewer=asha"));
+                        .content("{\"action\":\"APPROVE\"}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(auditService);
+    }
 
-        verify(auditService).recordSystemEvent(
-                "asha",
-                "APPROVE",
-                "reporting-service",
-                "caseId=int-001; reviewer=asha");
+    private void whenSaved(String actor) {
+        AuditRecord saved = new AuditRecord();
+        saved.setOccurredAt(Instant.parse("2026-09-06T10:00:00Z"));
+        saved.setEventType("SYSTEM");
+        saved.setActor(actor);
+        when(auditService.recordSystemEvent(any(), any(), any(), any())).thenReturn(saved);
+    }
+
+    private static RequestPostProcessor caller(String username, String role) {
+        return jwt().jwt(token -> token.subject("id-of-" + username).claim("preferred_username", username))
+                .authorities(TokenRoles.fromRoleNames(List.of(role)));
     }
 
     @TestConfiguration

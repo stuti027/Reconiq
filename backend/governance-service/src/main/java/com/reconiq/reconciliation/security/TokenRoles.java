@@ -13,6 +13,8 @@ import java.util.List;
 public final class TokenRoles {
 
     public static final String ADMIN = "ADMIN";
+    public static final String REVIEWER = "REVIEWER";
+    public static final String VIEWER = "VIEWER";
 
     private TokenRoles() {
     }

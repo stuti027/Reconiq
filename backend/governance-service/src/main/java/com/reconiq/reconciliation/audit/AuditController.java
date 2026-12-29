@@ -1,10 +1,13 @@
 package com.reconiq.reconciliation.audit;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.reconiq.reconciliation.security.AuthenticatedActor;
 
 @RestController
 @RequestMapping("/api/audit")
@@ -16,10 +19,16 @@ public class AuditController {
         this.auditService = auditService;
     }
 
+    /**
+     * The actor is the verified caller. An actor sent in the body is ignored, so nobody can record an event
+     * under another name. SecurityConfig allows only reviewers here.
+     */
     @PostMapping("/system-events")
-    public ResponseEntity<AuditRecord> recordSystemEvent(@RequestBody SystemEventRequest request) {
+    public ResponseEntity<AuditRecord> recordSystemEvent(
+            @RequestBody SystemEventRequest request,
+            Authentication authentication) {
         AuditRecord saved = auditService.recordSystemEvent(
-                request.actor,
+                AuthenticatedActor.from(authentication).name(),
                 request.action,
                 request.source,
                 request.details);
@@ -27,7 +36,6 @@ public class AuditController {
     }
 
     public static class SystemEventRequest {
-        public String actor;
         public String action;
         public String source;
         public String details;

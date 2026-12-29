@@ -26,6 +26,8 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**"))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/admin/**").hasRole(TokenRoles.ADMIN)
+                        // Audit events record review actions, so only a reviewer may submit them.
+                        .requestMatchers("/api/audit/**").hasRole(TokenRoles.REVIEWER)
                         .anyRequest().authenticated())
                 .oauth2Login(oauth2 -> oauth2
                         .userInfoEndpoint(userInfo -> userInfo.userAuthoritiesMapper(this::mapOidcRoles)))

@@ -56,10 +56,10 @@ class AuditSystemEventActorTest {
     @Test
     void systemEventPersistsActorAndExposesItThroughTheAuditReadApi() throws Exception {
         mockMvc.perform(post("/api/audit/system-events")
-                        .with(jwt().jwt(token -> token.subject("reviewer-1")))
+                        .with(reviewer("asha"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"actor":"asha","action":"APPROVE","source":"reporting-service","details":"caseId=int-001; reviewer=asha"}
+                                {"actor":"admin","role":"ADMIN","action":"APPROVE","source":"reporting-service","details":"caseId=int-001; reviewer=asha"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.actor").value("asha"))
@@ -89,6 +89,19 @@ class AuditSystemEventActorTest {
     }
 
     @Test
+    void viewerCannotForgeAnApprovalByAnAdmin() throws Exception {
+        mockMvc.perform(post("/api/audit/system-events")
+                        .with(jwt().jwt(token -> token.subject("v-1").claim("preferred_username", "viewer"))
+                                .authorities(TokenRoles.fromRoleNames(List.of("VIEWER"))))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"actor":"admin","action":"APPROVE","source":"reporting-service","details":"caseId=FORGED"}
+                                """))
+                .andExpect(status().isForbidden());
+        assertEquals(0, auditRecordRepository.count());
+    }
+
+    @Test
     void unauthenticatedSystemEventRemainsUnauthorized() throws Exception {
         mockMvc.perform(post("/api/audit/system-events")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -97,6 +110,11 @@ class AuditSystemEventActorTest {
                                 """))
                 .andExpect(status().isUnauthorized());
         assertEquals(0, auditRecordRepository.count());
+    }
+
+    private static RequestPostProcessor reviewer(String username) {
+        return jwt().jwt(token -> token.subject("id-of-" + username).claim("preferred_username", username))
+                .authorities(TokenRoles.fromRoleNames(List.of("REVIEWER")));
     }
 
     private static RequestPostProcessor admin() {
