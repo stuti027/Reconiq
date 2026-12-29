@@ -16,7 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.reconiq.reporting.DevDatabaseTest;
 import com.reconiq.reporting.common.SourceTables;
 
-/** Fixed values come from dev/06-seed-matching-anomalies.sql: 20 results for 19 events. */
+/** Fixed values come from matching-anomaly-fixtures.sql: 20 results for 19 events. */
 @DevDatabaseTest
 class AnomalyDbTest {
 

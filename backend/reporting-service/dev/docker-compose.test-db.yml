@@ -1,0 +1,17 @@
+# Throwaway database for the reporting-service database tests: the dev database plus fixed Phase 3 and Phase 6 results
+# with known answers. The results are test fixtures, so they stay out of the dev database the dashboard reads.
+#
+#   docker compose -f backend/reporting-service/dev/docker-compose.test-db.yml up -d --wait   (from the repo root)
+#   docker compose -f backend/reporting-service/dev/docker-compose.test-db.yml down -v        (removes it)
+name: reporting-test
+
+services:
+  reporting-test-db:
+    extends:
+      file: docker-compose.dev-db.yml
+      service: reporting-dev-db
+    container_name: reporting-test-db
+    ports: !override
+      - "55433:5432"
+    volumes:
+      - ../src/test/resources/matching-anomaly-fixtures.sql:/docker-entrypoint-initdb.d/07-test-fixtures.sql:ro
