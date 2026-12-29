@@ -1,0 +1,263 @@
+/* The Keycloak page (docker/keycloak/themes/reconiq) repeats this layout, so the two screens line up. */
+.login-page {
+  display: flex;
+  min-height: 100vh;
+  overflow: clip;
+  background: #082b30;
+}
+
+.currency-strip {
+  display: block;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  width: 50%;
+  height: 100vh;
+  /* The symbols fade out before the login box, so there is no edge between the two halves. */
+  mask-image: linear-gradient(90deg, #000 72%, transparent);
+}
+
+.login-area {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+}
+
+.login-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: min(380px, 100%);
+  min-height: clamp(500px, 76vh, 640px);
+  padding: 40px 36px;
+}
+
+.login-box::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #eff5f1;
+  border-radius: 12px;
+  box-shadow: 0 24px 60px #00000066;
+}
+
+.login-wordmark {
+  position: relative;
+  width: max-content;
+  margin: 0 auto;
+  font-family: "Manrope", sans-serif;
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 56px;
+  letter-spacing: -1.5px;
+  color: #0b2a2e;
+  white-space: nowrap;
+}
+
+.login-recon,
+.login-iq {
+  display: inline-block;
+}
+
+.login-iq {
+  color: #0e5f66;
+}
+
+.login-tick {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 0;
+  font-size: 18px;
+  color: #f7d976;
+  opacity: 0;
+}
+
+.login-body {
+  position: relative;
+  margin-top: 44px;
+}
+
+.login-button {
+  width: 100%;
+  height: 46px;
+  border: none;
+  border-radius: 8px;
+  background: #0e5f66;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.login-button:hover {
+  background: #0b4a50;
+}
+
+.login-button:focus-visible {
+  outline: 3px solid #7fc7c0;
+  outline-offset: 2px;
+}
+
+.login-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.login-error {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: #b91c1c;
+}
+
+.login-note {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: #4f696d;
+}
+
+/* Intro: a blank screen with only the wordmark, in the middle and enlarged. */
+.login-intro .currency-strip,
+.login-intro .login-box::before,
+.login-intro .login-body {
+  opacity: 0;
+}
+
+.login-intro .login-body {
+  visibility: hidden;
+}
+
+.login-intro .login-wordmark {
+  transform: translate(var(--intro-x, 0), var(--intro-y, 0)) scale(1.6);
+}
+
+/* Light on the teal screen; the colours change to the box's dark ones during the handoff. */
+.login-intro .login-wordmark {
+  color: #fff;
+}
+
+.login-intro .login-iq {
+  color: #f7d976;
+}
+
+.login-handoff .login-iq {
+  transition: color 0.35s ease 0.15s;
+}
+
+.login-intro .login-recon {
+  animation: login-from-left 0.8s both;
+}
+
+.login-intro .login-iq {
+  animation: login-from-right 0.8s both;
+}
+
+.login-intro .login-tick {
+  animation: login-tick-in 0.25s ease-out 0.85s both;
+}
+
+/* Handoff: the wordmark glides into the box while everything else fades in. */
+.login-handoff .login-wordmark {
+  transition: transform 0.6s cubic-bezier(0.5, 0, 0.2, 1), color 0.35s ease 0.15s;
+}
+
+.login-handoff .currency-strip,
+.login-handoff .login-box::before,
+.login-handoff .login-body {
+  transition: opacity 0.5s ease 0.1s;
+}
+
+.login-handoff .login-tick {
+  animation: login-tick-out 0.3s ease-in both;
+}
+
+@keyframes login-from-left {
+  from {
+    transform: translateX(-60vw);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.6, 1);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes login-from-right {
+  from {
+    transform: translateX(60vw);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.6, 1);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes login-tick-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes login-tick-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.login-matched {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  background: #082b30;
+  font-family: "Manrope", sans-serif;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  color: #f7d976;
+}
+
+.login-matched span {
+  animation: login-tick-in 0.3s ease-out both;
+}
+
+/* Too narrow for two halves: a slim strip leaves room for the box. */
+@media (max-width: 760px) {
+  .currency-strip {
+    width: 56px;
+  }
+}
+
+@media (max-width: 420px) {
+  .login-area {
+    padding-inline: 12px;
+  }
+
+  .login-box {
+    padding-inline: 20px;
+  }
+
+  .login-intro .login-wordmark {
+    transform: translate(var(--intro-x, 0), var(--intro-y, 0)) scale(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-matched span {
+    animation: none;
+  }
+}

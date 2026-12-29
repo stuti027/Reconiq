@@ -1,0 +1,224 @@
+/* Page 1 only. Headers, key numbers, sections, buttons and bars come from the shared index.css. */
+
+.ov-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 56px;
+}
+
+@media (max-width: 900px) {
+  .ov-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ov-muted {
+  color: var(--muted);
+}
+
+.ov-error {
+  margin-left: 12px;
+  color: var(--danger);
+}
+
+.ov-funnel,
+.ov-health,
+.ov-attention {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ov-funnel li,
+.ov-health li,
+.ov-attention li {
+  border-bottom: 1px solid var(--line);
+}
+
+/* Funnel */
+.ov-funnel-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 10px;
+  width: 100%;
+  padding: 13px 0 15px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+
+.ov-funnel-row:disabled {
+  cursor: default;
+}
+
+.ov-funnel-label {
+  font-weight: 600;
+  transition: transform 0.3s var(--ease), color 0.2s;
+}
+
+.ov-funnel-row:hover:not(:disabled) .ov-funnel-label {
+  color: var(--teal);
+  transform: translateX(6px);
+}
+
+.ov-funnel-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-funnel-track {
+  grid-row: 2;
+  grid-column: 1 / 3;
+  height: 8px;
+  background: var(--line);
+}
+
+.ov-funnel-track:has(.ov-funnel-bar-missing) {
+  background: none;
+}
+
+.ov-funnel-bar-missing {
+  border: 1px dashed var(--line-strong);
+  background: none;
+}
+
+/* Health */
+.ov-health li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 56px;
+  padding: 9px 0;
+}
+
+.ov-health-name {
+  font-weight: 600;
+}
+
+.ov-health-reason {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ov-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.ov-dot-up {
+  background: var(--good);
+}
+
+.ov-dot-degraded {
+  background: #b26a00;
+}
+
+.ov-dot-down {
+  background: var(--danger);
+}
+
+.ov-dot-unknown {
+  background: #71868a;
+}
+
+.ov-chart {
+  position: relative;
+  height: 260px;
+}
+
+/* Attention needed */
+.ov-attention li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 0;
+}
+
+.ov-attention a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+  transition: color 0.2s, text-decoration-color 0.2s;
+}
+
+.ov-attention a:hover {
+  color: var(--teal);
+  text-decoration-color: currentColor;
+}
+
+.ov-check-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ov-check-ok {
+  color: var(--good);
+}
+
+.ov-check-warning {
+  color: var(--warning);
+}
+
+.ov-check-danger {
+  color: var(--danger);
+}
+
+.ov-check-muted {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Admin live counters */
+.ov-counters {
+  margin-top: 56px;
+  padding: 18px 0;
+  border: solid var(--line);
+  border-width: 1px 0;
+}
+
+.ov-counters summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ov-counters-actions {
+  margin: 18px 0;
+}
+
+.ov-counters-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 32px 56px;
+}
+
+.ov-counters-block h4 {
+  margin: 0 0 8px;
+}
+
+.ov-counters-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.ov-counters-table th,
+.ov-counters-table td {
+  padding: 8px 8px 8px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.ov-counters-table th {
+  width: 45%;
+  color: var(--muted);
+  font-weight: 500;
+}
