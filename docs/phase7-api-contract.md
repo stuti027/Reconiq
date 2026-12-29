@@ -78,6 +78,9 @@ Request: `?page=0&size=25` (page starts at 0; `size` default 25, max 100).
 - No header means the user `dev` with role `VIEWER`. A malformed header (no `|`, empty name, unknown role) is 400.
 - CORS: the API allows browser calls from `http://localhost:5173` (env `CORS_ALLOWED_ORIGINS`, comma-separated), methods GET/POST, headers `X-Dev-User`, `Authorization`, `Content-Type`.
 - From part 7.10 the header is replaced by `Authorization: Bearer <token>`. Endpoints don't change.
+- Keycloak mode (`AUTH_MODE=keycloak`): every `/api/reporting/**` call needs a valid token, or it is 401
+  (`{"error":"Authentication required"}`). A valid token with too low a role is 403 (`{"error":"Role not allowed"}`).
+  `X-Dev-User` is ignored.
 
 ---
 
@@ -291,6 +294,19 @@ unchanged, so governance-service checks the real user's token too. Non-admins ge
 - In `AUTH_MODE=dev` there is no token, so governance-service answers 401 until login (7.10) is wired. The page uses a
   mock with the same shapes until then (`VITE_AUDIT_SOURCE=api` switches to this endpoint).
 
+### 2.11 `GET /api/reporting/me` (7.10)
+```json
+{ "username": "reviewer", "role": "REVIEWER", "authMode": "keycloak" }
+```
+- The signed-in user and the single role this service enforces for them (`ADMIN` > `REVIEWER` > `VIEWER`).
+- Keycloak mode: from the verified token (`preferred_username`, roles claim). No token or a bad one: 401.
+  Keycloak's own default roles (`default-roles-reconiq`, `offline_access`) don't count, so a user with none of
+  `ADMIN`/`REVIEWER` is a `VIEWER`.
+- Dev mode: from `X-Dev-User` (1.7), `authMode` is `dev`.
+- The dashboard builds its user chip and menu from this, not from the token itself, so the page and the API always
+  agree on the role. It is used instead of governance-service's `GET /api/auth/me` (section 4), which returns no
+  username or roles and allows no browser origin.
+
 ---
 
 ## 3. Endpoints (Person B)
@@ -398,6 +414,6 @@ Request bodies (the reviewer is **never** in the body; it comes from the logged-
 
 | Endpoint | Part | Shape |
 |---|---|---|
-| `GET /api/auth/me` | 8.3 | Built (14 Dec): `{ "authType", "subject", "issuer" }`. The plan's `username` and `roles` are not returned yet; the login wiring (7.10) needs them. |
+| `GET /api/auth/me` | 8.3 | Built (14 Dec): `{ "authType", "subject", "issuer" }`. No `username` or `roles`, and no CORS, so the dashboard uses `GET /api/reporting/me` (2.11) instead (21 Dec, 7.10). |
 | `GET /api/admin/audit?from&to&eventType&actor&source&page&size` | 8.5 | `{items, page, size, total, totalRecords, totalPages}`, newest first; item `{id, occurredAt, eventType (USER/SYSTEM), actor?, action, source?, details?}` (`?` = may be null). Full rules: `backend/governance-service/README.md`. |
 | `POST /api/admin/audit/verify` | 8.6 | `{ "checked": 120, "passed": true, "firstFailedId": null }`: `passed` is a boolean; records checked in ascending id order. |

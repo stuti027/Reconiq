@@ -1,99 +1,77 @@
+// Part 7.10: the Keycloak client for the dashboard (public client, Authorization Code flow with PKCE S256).
+//
+// Settings, read at build time (defaults are the local Keycloak from docker-compose.keycloak.yml):
+//   VITE_KEYCLOAK_URL        http://localhost:8180
+//   VITE_KEYCLOAK_REALM      reconiq
+//   VITE_KEYCLOAK_CLIENT_ID  reconiq-dashboard
+
 import Keycloak from "keycloak-js";
-import type { UserRole } from "./AuthContext";
 
-export const AUTH_MODE = import.meta.env.VITE_AUTH_MODE || "dev";
+export const keycloak = new Keycloak({
+  url: import.meta.env.VITE_KEYCLOAK_URL || "http://localhost:8180",
+  realm: import.meta.env.VITE_KEYCLOAK_REALM || "reconiq",
+  clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID || "reconiq-dashboard",
+});
 
-// Public client settings (no secret). They match docker/keycloak/reconiq-realm.json.
-// Created on first use, so development mode never touches Keycloak.
-let instance: Keycloak | undefined;
+/** Refresh the access token when it has less than this many seconds left. */
+const MIN_VALIDITY_SECONDS = 30;
 
-function client(): Keycloak {
-  instance ??= new Keycloak({
-    url: import.meta.env.VITE_KEYCLOAK_URL || "http://localhost:8180",
-    realm: import.meta.env.VITE_KEYCLOAK_REALM || "reconiq",
-    clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID || "reconiq-dashboard",
-  });
-  return instance;
-}
+let initPromise: Promise<boolean> | null = null;
 
-// Set just before leaving for Keycloak, so a real login return can be told apart from a reload.
+// Set just before leaving for Keycloak, so a real sign-in return can be told apart from a reload.
 const LOGIN_PENDING_KEY = "reconiq.loginPending";
+let returnedFromLogin = false;
 
-export interface SessionStart {
-  authenticated: boolean;
-  returnedFromLogin: boolean;
+/** Goes to the Keycloak sign-in page, then back to `path`. */
+export function goToLogin(path: string): Promise<void> {
+  sessionStorage.setItem(LOGIN_PENDING_KEY, "1");
+  return keycloak.login({ redirectUri: `${window.location.origin}${path}` });
 }
 
-let sessionStart: Promise<SessionStart> | undefined;
+/** True when this page load is the return from the sign-in page. */
+export function cameFromLogin(): boolean {
+  return returnedFromLogin;
+}
 
-/** Runs once per page load (React StrictMode mounts twice). Tokens stay in memory only. */
-export function startSession(): Promise<SessionStart> {
-  sessionStart ??= (async () => {
-    const hasLoginCode = /[#&]code=/.test(window.location.hash);
-    const loginPending = sessionStorage.getItem(LOGIN_PENDING_KEY) !== null;
+/**
+ * Starts Keycloak once (React StrictMode runs effects twice; a second init would throw).
+ * "check-sso" means: find out whether the user is already signed in, but never force the sign-in page.
+ * The check runs in a hidden iframe (public/silent-check-sso.html), so the dashboard does not reload.
+ * Resolves to true when the user is signed in.
+ */
+export function initKeycloak(): Promise<boolean> {
+  if (!initPromise) {
+    // Read before init(), which removes the sign-in code from the address.
+    returnedFromLogin =
+      sessionStorage.getItem(LOGIN_PENDING_KEY) !== null && /[#&]code=/.test(window.location.hash);
     sessionStorage.removeItem(LOGIN_PENDING_KEY);
-
-    const authenticated = await client().init({
+    initPromise = keycloak.init({
       onLoad: "check-sso",
       pkceMethod: "S256",
       silentCheckSsoRedirectUri: `${window.location.origin}/silent-check-sso.html`,
       checkLoginIframe: false,
-      messageReceiveTimeout: 5000,
     });
-
-    return {
-      authenticated,
-      returnedFromLogin: authenticated && hasLoginCode && loginPending,
+    // Silent refresh: renew the token in the background as it expires, so an idle page stays signed in.
+    keycloak.onTokenExpired = () => {
+      keycloak.updateToken(MIN_VALIDITY_SECONDS).catch(() => {
+        // Refresh failed (session ended in Keycloak). The next API call sees no token and asks to sign in.
+        keycloak.clearToken();
+      });
     };
-  })();
-  return sessionStart;
-}
-
-export function redirectToLogin(returnPath: string): Promise<void> {
-  sessionStorage.setItem(LOGIN_PENDING_KEY, "1");
-  return client().login({ redirectUri: `${window.location.origin}${returnPath}` });
-}
-
-export function redirectToLogout(): Promise<void> {
-  return client().logout({ redirectUri: `${window.location.origin}/login` });
-}
-
-/** onChange fires after a token refresh; onEnd fires when Keycloak has ended the session. */
-export function watchSession(onChange: () => void, onEnd: () => void) {
-  const keycloak = client();
-  keycloak.onAuthRefreshSuccess = onChange;
-  keycloak.onAuthLogout = onEnd;
-  keycloak.onTokenExpired = () => {
-    // A rejected refresh ends the session through onAuthLogout; a network failure is retried by the next request.
-    keycloak.updateToken(30).catch(() => undefined);
-  };
-}
-
-/** A token that is valid for at least 30 seconds. forceRefresh gets a new one regardless. */
-export async function getAccessToken(forceRefresh = false): Promise<string> {
-  const keycloak = client();
-  try {
-    await keycloak.updateToken(forceRefresh ? -1 : 30);
-  } catch {
-    throw new Error("Your session could not be refreshed. Try again.");
   }
-  if (!keycloak.token) throw new Error("Your session has ended.");
-  return keycloak.token;
+  return initPromise;
 }
 
-export function endSession(): Promise<void> {
-  return client().clearToken();
-}
-
-function roleNames(claim: unknown): string[] {
-  if (typeof claim === "string") return [claim];
-  return Array.isArray(claim) ? claim.filter((name) => typeof name === "string") : [];
-}
-
-/** Same rules as reporting-service (JwtCurrentUser, TokenRoles). The backend still verifies every request. */
-export function readIdentity(): { username: string; role: UserRole } {
-  const token = client().tokenParsed;
-  const roles = roleNames(token?.roles ?? token?.realm_access?.roles);
-  const role = roles.includes("ADMIN") ? "ADMIN" : roles.includes("REVIEWER") ? "REVIEWER" : "VIEWER";
-  return { username: token?.preferred_username || token?.sub || "", role };
+/** A token valid for at least MIN_VALIDITY_SECONDS more, refreshing it first if needed; null when signed out. */
+export async function currentToken(): Promise<string | null> {
+  if (!keycloak.authenticated) {
+    return null;
+  }
+  try {
+    await keycloak.updateToken(MIN_VALIDITY_SECONDS);
+    return keycloak.token ?? null;
+  } catch {
+    keycloak.clearToken();
+    return null;
+  }
 }

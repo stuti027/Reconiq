@@ -1,7 +1,23 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { navigationItems } from "../auth/roles";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth, type UserRole } from "../auth/AuthContext";
+
+const ROLE_LABEL: Record<UserRole, string> = {
+  VIEWER: "Viewer",
+  REVIEWER: "Reviewer",
+  ADMIN: "Admin",
+};
+
+/** Shown instead of a page the signed-in role may not open (e.g. a viewer typing /audit into the address bar). */
+function AccessDenied({ role }: { role: UserRole }) {
+  return (
+    <div className="access-denied">
+      <h1>Access denied</h1>
+      <p>Your role ({ROLE_LABEL[role]}) cannot open this page. Use the menu at the top to see the pages you can use.</p>
+    </div>
+  );
+}
 
 /** Keeps the highlight behind the active link, so it slides from one page to the next. */
 function usePill(pathname: string, role: string) {
@@ -31,7 +47,7 @@ function usePill(pathname: string, role: string) {
 }
 
 export function AppLayout() {
-  const { username, role, setRole, isDevMode, logout } = useAuth();
+  const { username, role, setRole, authMode, logout } = useAuth();
   const { pathname } = useLocation();
   const navRef = usePill(pathname, role);
 
@@ -43,6 +59,12 @@ export function AppLayout() {
   const visibleItems = navigationItems.filter((item) =>
     item.allowedRoles.includes(role)
   );
+
+  // Pages are also guarded here, not only hidden from the menu: a direct URL must not open a page the role may not use.
+  const currentItem = navigationItems.find(
+    (item) => pathname === item.path || pathname.startsWith(`${item.path}/`)
+  );
+  const allowed = !currentItem || currentItem.allowedRoles.includes(role);
 
   return (
     <div className="app-layout">
@@ -69,11 +91,11 @@ export function AppLayout() {
 
           <div className="topbar-user">
             <span>{username}</span>
-            {isDevMode ? (
+            {authMode === "dev" ? (
               <select
                 value={role}
                 onChange={(event) =>
-                  setRole(event.target.value as "VIEWER" | "REVIEWER" | "ADMIN")
+                  setRole(event.target.value as UserRole)
                 }
                 aria-label="Switch development role"
               >
@@ -82,7 +104,7 @@ export function AppLayout() {
                 <option value="ADMIN">Admin</option>
               </select>
             ) : (
-              <button type="button" className="topbar-logout" onClick={() => void logout()}>
+              <button type="button" className="topbar-logout" onClick={logout}>
                 Log out
               </button>
             )}
@@ -91,7 +113,7 @@ export function AppLayout() {
       </header>
 
       <main className="page-content">
-        <Outlet />
+        {allowed ? <Outlet /> : <AccessDenied role={role} />}
       </main>
     </div>
   );

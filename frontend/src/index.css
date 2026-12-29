@@ -723,3 +723,28 @@ button, select {
     transition: none !important;
   }
 }
+
+.access-denied {
+  max-width: 520px;
+}
+
+.access-denied h1 {
+  margin-bottom: 8px;
+}
+
+/* Appears only when the check takes a moment, so a normal load does not flash it. */
+.auth-checking {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  background: var(--deep);
+  color: var(--mint);
+  font-size: 14px;
+  animation: auth-checking-in 0.2s 0.6s both;
+}
+
+@keyframes auth-checking-in {
+  from {
+    color: transparent;
+  }
+}

@@ -30,11 +30,12 @@ The service always runs in UTC (`ReportingApplication.useUtc`); IST is applied e
 | `REPORTING_DB_USER` | `reconiq_reporting` | Read-only role |
 | `REPORTING_DB_PASSWORD` | `reporting_readonly_dev` | Its password (local development only) |
 | `PHASE2_URL`, `PHASE4_URL`, `PHASE5_URL` | `http://127.0.0.1:8090`, `:8000`, `:8085` | Services whose health and counters are shown |
-| `PHASE5_LIST_PATH` | `/api/v1/workflows` | Phase 5 workflow list path used by the review queue. Phase 5 has no collection route yet, so the queue answers `PHASE5_LIST_MISSING`. Switch-on steps: [`docs/phase7-6.3-review-queue.md`](../../docs/phase7-6.3-review-queue.md) |
+| `PHASE5_LIST_PATH` | `/api/v1/cases` | Phase 5 case list used by the review queue. It returns every case, so the queue keeps only `PHASE5_LIST_STATE` (`PENDING_REVIEW`) cases and reads each one's waiting time from its history. Details: [`docs/phase7-6.3-review-queue.md`](../../docs/phase7-6.3-review-queue.md) |
 | `PHASE8_URL` | `http://127.0.0.1:8092` | Governance service: the audit trail proxy (`/api/reporting/audit`, Page 5) and, when enabled, audit writes |
 | `REPORTING_AUDIT_ENABLED` | `false` | When true, a successful review action posts one Phase 8 system event |
 | `AUTH_MODE` | `dev` | `dev`: user from the `X-Dev-User: name|ROLE` header. `keycloak`: validate `Authorization: Bearer` JWTs. |
 | `OIDC_ISSUER_URI` | unset | Required when `AUTH_MODE=keycloak`. Keycloak issuer, for example `http://localhost:8180/realms/reconiq`. |
+| `OIDC_JWK_SET_URI` | unset | Optional, for Docker. Where to fetch Keycloak's signing keys when the issuer address is not reachable from the service, e.g. `http://reconiq-keycloak:8080/realms/reconiq/protocol/openid-connect/certs`. The token's issuer is still checked against `OIDC_ISSUER_URI`. |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Browser origins allowed to call the API (comma-separated) |
 
 ## Authentication
@@ -63,9 +64,11 @@ Use the Phase 8 realm `reconiq`. The dashboard client maps realm roles into the 
 
 | Endpoint | VIEWER | REVIEWER | ADMIN | Unauthenticated |
 |---|---|---|---|---|
+| `GET /api/reporting/review/queue`, `GET /api/reporting/review/{caseId}/history` | 403 | allowed | allowed | 401 |
 | `POST /api/reporting/review/**` | 403 | allowed | 403 | 401 |
 | `GET /api/reporting/runtime-counters` | 403 | 403 | allowed | 401 |
 | `/api/reporting/audit/**` | 403 | 403 | allowed | 401 |
+| `GET /api/reporting/me` (who is signed in, part 7.10) | allowed | allowed | allowed | 401 |
 | Other `/api/reporting/**` endpoints | allowed | allowed | allowed | 401 |
 
 These rules are enforced by Spring Security, except the audit row, which `AuditService` enforces itself (in both modes, so a viewer gets 403 in dev mode too); governance-service then checks the forwarded token again. `GET /api/reporting/review/queue` and `GET /api/reporting/review/{caseId}/history` remain available to authenticated callers at the security layer; the review controller still limits those reads to `REVIEWER` and `ADMIN`.
