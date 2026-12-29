@@ -1,3 +1,4 @@
+
 package com.reconciliation.service;
 
 import com.reconciliation.model.MatchingResult;
@@ -16,13 +17,39 @@ public class PartialAmountMatchingService {
             String gatewayCurrency,
             String bankCurrency) {
 
+        return match(
+                gatewayTransactionId,
+                bankTransactionId,
+                gatewayReferenceId,
+                bankReferenceId,
+                gatewayAmount,
+                bankAmount,
+                gatewayCurrency,
+                bankCurrency,
+                false
+        );
+    }
+
+    public MatchingResult match(
+            String gatewayTransactionId,
+            String bankTransactionId,
+            String gatewayReferenceId,
+            String bankReferenceId,
+            double gatewayAmount,
+            double bankAmount,
+            String gatewayCurrency,
+            String bankCurrency,
+            boolean allowDifferentReferences) {
+
         boolean referenceMatches =
-                gatewayReferenceId != null &&
-                gatewayReferenceId.equals(bankReferenceId);
+                allowDifferentReferences
+                        || (gatewayReferenceId != null
+                        && gatewayReferenceId.equals(bankReferenceId));
 
         boolean currencyMatches =
-                gatewayCurrency != null &&
-                gatewayCurrency.equals(bankCurrency);
+                gatewayCurrency != null
+                        && bankCurrency != null
+                        && gatewayCurrency.equals(bankCurrency);
 
         double amountDifference =
                 gatewayAmount - bankAmount;
@@ -30,9 +57,9 @@ public class PartialAmountMatchingService {
         boolean amountWithinAllowedDifference =
                 Math.abs(amountDifference) <= ALLOWED_DIFFERENCE;
 
-        if (referenceMatches &&
-                currencyMatches &&
-                amountWithinAllowedDifference) {
+        if (referenceMatches
+                && currencyMatches
+                && amountWithinAllowedDifference) {
 
             return new MatchingResult(
                     "MATCHED_WITH_DIFFERENCE",
@@ -41,7 +68,9 @@ public class PartialAmountMatchingService {
                     "PARTIAL_AMOUNT",
                     amountDifference,
                     0,
-                    "Amount difference within allowed threshold"
+                    allowDifferentReferences
+                            ? "Settlement amount difference within allowed threshold"
+                            : "Amount difference within allowed threshold"
             );
         }
 
@@ -52,7 +81,7 @@ public class PartialAmountMatchingService {
         }
 
         if (!amountWithinAllowedDifference) {
-            if (discrepancyDetails.length() > 0) {
+            if (!discrepancyDetails.isEmpty()) {
                 discrepancyDetails.append("; ");
             }
 
@@ -62,7 +91,7 @@ public class PartialAmountMatchingService {
         }
 
         if (!currencyMatches) {
-            if (discrepancyDetails.length() > 0) {
+            if (!discrepancyDetails.isEmpty()) {
                 discrepancyDetails.append("; ");
             }
 

@@ -19,7 +19,9 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Component
 public class CanonicalTransactionConsumer {
@@ -96,33 +98,42 @@ public class CanonicalTransactionConsumer {
 
         if (results == null || results.isEmpty()) {
             log.info(
-                    "Transaction {} is awaiting reconciliation candidates",
+                    "Transaction {} is awaiting additional settlement candidates",
                     transaction.getEventId()
             );
             return;
         }
 
-        boolean hasSuccessfulResult = results.stream()
-                .anyMatch(this::isSuccessful);
+        List<MatchingResult> successfulResults = results.stream()
+                .filter(this::isSuccessful)
+                .toList();
 
-        if (hasSuccessfulResult) {
+        if (!successfulResults.isEmpty()) {
 
             matchResultRepository.saveResults(
-                    results,
+                    successfulResults,
                     transaction,
                     state
             );
 
             matchingStateService.persistReconciled(state);
 
-            pendingRepository.markFinalized(
-                    transaction.getEventId(),
+            Set<String> matchedEventIds =
+                    resolveMatchedEventIds(
+                            successfulResults,
+                            transaction,
+                            state
+                    );
+
+            pendingRepository.markFinalizedForEvents(
+                    matchedEventIds,
                     false
             );
 
             log.info(
-                    "Transaction {} reconciled successfully",
-                    transaction.getEventId()
+                    "Transaction {} reconciled successfully with {} participant event(s)",
+                    transaction.getEventId(),
+                    matchedEventIds.size()
             );
 
             return;
@@ -151,14 +162,141 @@ public class CanonicalTransactionConsumer {
         );
     }
 
-    private boolean isSuccessful(MatchingResult result) {
+    private Set<String> resolveMatchedEventIds(
+            List<MatchingResult> results,
+            CanonicalTransactionRecord currentTransaction,
+            MatchingState state) {
 
-        if (result == null) {
-            return false;
+        Set<String> eventIds = new HashSet<>();
+
+        if (currentTransaction != null
+                && currentTransaction.getEventId() != null) {
+            eventIds.add(currentTransaction.getEventId());
         }
 
-        return "MATCHED".equals(result.getStatus())
-                || "MATCHED_WITH_DIFFERENCE".equals(result.getStatus())
-                || "DUPLICATE".equals(result.getStatus());
+        for (MatchingResult result : results) {
+
+            if (result == null) {
+                continue;
+            }
+
+            if ("DUPLICATE".equals(result.getStatus())) {
+                addDuplicateEventIds(
+                        result,
+                        currentTransaction,
+                        state,
+                        eventIds
+                );
+                continue;
+            }
+
+            List<String> gatewayIds =
+                    splitTransactionIds(
+                            result.getGatewayTransactionId());
+
+            List<String> bankIds =
+                    splitTransactionIds(
+                            result.getBankTransactionId());
+
+            addEventsForTransactionIds(
+                    state.getGatewayTransactions(),
+                    gatewayIds,
+                    eventIds
+            );
+
+            addEventsForTransactionIds(
+                    state.getBankTransactions(),
+                    bankIds,
+                    eventIds
+            );
+        }
+
+        return eventIds;
+    }
+
+    private void addDuplicateEventIds(
+            MatchingResult result,
+            CanonicalTransactionRecord currentTransaction,
+            MatchingState state,
+            Set<String> eventIds) {
+
+        if (currentTransaction == null) {
+            return;
+        }
+
+        String existingTransactionId =
+                result.getBankTransactionId();
+
+        if (existingTransactionId == null
+                || existingTransactionId.isBlank()) {
+            return;
+        }
+
+        List<CanonicalTransactionRecord> sameSourceTransactions;
+
+        if ("PAYMENT_GATEWAY".equals(currentTransaction.getSource())) {
+            sameSourceTransactions = state.getGatewayTransactions();
+        } else if ("BANK".equals(currentTransaction.getSource())) {
+            sameSourceTransactions = state.getBankTransactions();
+        } else {
+            return;
+        }
+
+        for (CanonicalTransactionRecord existing :
+                sameSourceTransactions) {
+
+            if (existing != null
+                    && existing.getEventId() != null
+                    && existing.getTransactionId() != null
+                    && existingTransactionId.equals(
+                            existing.getTransactionId())) {
+                eventIds.add(existing.getEventId());
+            }
+        }
+    }
+
+    private void addEventsForTransactionIds(
+            List<CanonicalTransactionRecord> transactions,
+            List<String> transactionIds,
+            Set<String> eventIds) {
+
+        if (transactions == null || transactionIds.isEmpty()) {
+            return;
+        }
+
+        for (CanonicalTransactionRecord transaction : transactions) {
+
+            if (transaction == null
+                    || transaction.getEventId() == null
+                    || transaction.getTransactionId() == null) {
+                continue;
+            }
+
+            if (transactionIds.contains(
+                    transaction.getTransactionId())) {
+                eventIds.add(transaction.getEventId());
+            }
+        }
+    }
+
+    private List<String> splitTransactionIds(String transactionIds) {
+
+        if (transactionIds == null || transactionIds.isBlank()) {
+            return List.of();
+        }
+
+        return java.util.Arrays.stream(transactionIds.split(","))
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .toList();
+    }
+
+    private boolean isSuccessful(MatchingResult result) {
+
+        return result != null
+                && ("MATCHED".equals(result.getStatus())
+                || "MATCHED_WITH_DIFFERENCE".equals(
+                        result.getStatus())
+                || "DUPLICATE".equals(result.getStatus()));
     }
 }

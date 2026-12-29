@@ -12,9 +12,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class PendingReconciliationFinalizer {
@@ -44,6 +48,7 @@ public class PendingReconciliationFinalizer {
             fixedDelayString =
                     "${reconciliation.pending.finalizer-interval-ms:15000}"
     )
+    @Transactional
     public void finalizeDueReconciliations() {
 
         List<PendingReconciliation> dueEntries =
@@ -53,115 +58,205 @@ public class PendingReconciliationFinalizer {
             return;
         }
 
+        Set<String> visitedGroups = new HashSet<>();
+
         for (PendingReconciliation pending : dueEntries) {
+
+            String groupKey = groupKey(pending);
+
+            if (!visitedGroups.add(groupKey)) {
+                continue;
+            }
+
             try {
-                finalizePendingEntry(pending);
+                if (!pendingRepository.tryClaimGroup(groupKey)) {
+                    continue;
+                }
+
+                if (hasSettlementId(pending)
+                        && !pendingRepository.isSettlementGroupDue(
+                                pending.settlementId())) {
+                    continue;
+                }
+
+                finalizeGroup(pending);
+
             } catch (Exception exception) {
                 log.error(
-                        "Failed to finalize pending reconciliation for event {}",
-                        pending.eventId(),
+                        "Failed to finalize pending reconciliation group {}",
+                        groupKey,
                         exception
                 );
             }
         }
     }
 
-    private void finalizePendingEntry(
-            PendingReconciliation pending) {
+    private void finalizeGroup(PendingReconciliation pending) {
 
         MatchingState state = matchingStateService.getState();
 
-        Optional<CanonicalTransactionRecord> transactionOptional =
-                findTransaction(pending.eventId(), state);
+        List<CanonicalTransactionRecord> groupTransactions =
+                findGroupTransactions(pending, state);
 
-        if (transactionOptional.isEmpty()) {
+        if (groupTransactions.isEmpty()) {
             log.warn(
-                    "Pending event {} was not found in Redis matching state. " +
-                    "It will remain pending.",
-                    pending.eventId()
+                    "No matching-state transaction found for pending group {}",
+                    groupKey(pending)
             );
             return;
         }
 
-        CanonicalTransactionRecord transaction =
-                transactionOptional.get();
+        List<CanonicalTransactionRecord> unresolvedTransactions =
+                groupTransactions.stream()
+                        .filter(transaction ->
+                                !state.isReconciled(
+                                        transaction.getEventId()))
+                        .toList();
 
-        if (state.isReconciled(transaction.getEventId())) {
-            pendingRepository.markFinalized(
-                    pending.eventId(),
-                    false
-            );
+        if (unresolvedTransactions.isEmpty()) {
+            markGroupFinalized(groupTransactions, false);
             return;
         }
+
+        CanonicalTransactionRecord representative =
+                unresolvedTransactions.get(0);
 
         List<MatchingResult> results =
-                reconciliationProcessor.process(transaction, state);
+                reconciliationProcessor.process(
+                        representative,
+                        state
+                );
 
-        if (containsSuccessfulResult(results)) {
+        MatchingResult successfulResult =
+                findSuccessfulResult(results);
+
+        if (successfulResult != null) {
 
             matchResultRepository.saveResults(
-                    results,
-                    transaction,
+                    List.of(successfulResult),
+                    representative,
                     state
             );
 
             matchingStateService.persistReconciled(state);
 
-            pendingRepository.markFinalized(
-                    pending.eventId(),
+            Set<String> matchedEventIds =
+                    resolveMatchedEventIds(
+                            successfulResult,
+                            groupTransactions
+                    );
+
+            pendingRepository.markFinalizedForEvents(
+                    matchedEventIds,
                     false
             );
 
             log.info(
-                    "Pending event {} was matched before case finalization",
-                    pending.eventId()
+                    "Settlement group {} reconciled successfully",
+                    groupKey(pending)
             );
 
             return;
         }
 
         MatchingResult unmatchedResult =
-                findUnmatchedResult(results);
-
-        if (unmatchedResult == null) {
-            unmatchedResult = createUnmatchedResult(transaction);
-            results = List.of(unmatchedResult);
-        }
+                createUnmatchedGroupResult(unresolvedTransactions);
 
         matchResultRepository.saveResults(
-                results,
-                transaction,
+                List.of(unmatchedResult),
+                representative,
                 state
         );
 
         boolean caseCreated =
                 phaseThreeCaseClient.createCase(unmatchedResult);
 
-        if (caseCreated) {
-            pendingRepository.markFinalized(
-                    pending.eventId(),
-                    true
+        if (!caseCreated) {
+            log.warn(
+                    "Phase 5 handoff failed for pending group {}. " +
+                    "The group remains pending for retry.",
+                    groupKey(pending)
+            );
+            return;
+        }
+
+        markGroupFinalized(unresolvedTransactions, true);
+
+        log.info(
+                "Created one Phase 5 case for pending group {}",
+                groupKey(pending)
+        );
+    }
+
+    private List<CanonicalTransactionRecord> findGroupTransactions(
+            PendingReconciliation pending,
+            MatchingState state) {
+
+        List<CanonicalTransactionRecord> transactions =
+                new ArrayList<>();
+
+        if (hasSettlementId(pending)) {
+
+            addSettlementTransactions(
+                    transactions,
+                    state.getGatewayTransactions(),
+                    pending.settlementId()
             );
 
-            log.info(
-                    "Finalized pending event {} after successful Phase 5 handoff",
-                    pending.eventId()
+            addSettlementTransactions(
+                    transactions,
+                    state.getBankTransactions(),
+                    pending.settlementId()
             );
+
         } else {
-            log.warn(
-                    "Phase 5 handoff failed for pending event {}. " +
-                    "It will be retried in a later finalizer run.",
-                    pending.eventId()
-            );
+
+            findByEventId(pending.eventId(), state)
+                    .ifPresent(transactions::add);
+        }
+
+        transactions.sort(
+                Comparator.comparing(
+                        CanonicalTransactionRecord::getEventId,
+                        Comparator.nullsLast(String::compareTo)
+                )
+        );
+
+        return transactions;
+    }
+
+    private void addSettlementTransactions(
+            List<CanonicalTransactionRecord> destination,
+            List<CanonicalTransactionRecord> source,
+            String settlementId) {
+
+        for (CanonicalTransactionRecord transaction : source) {
+
+            if (transaction == null
+                    || transaction.getEventId() == null
+                    || transaction.getTransactionId() == null
+                    || !settlementId.equals(
+                            transaction.getSettlementId())) {
+                continue;
+            }
+
+            boolean alreadyAdded = destination.stream()
+                    .anyMatch(existing ->
+                            transaction.getEventId().equals(
+                                    existing.getEventId()));
+
+            if (!alreadyAdded) {
+                destination.add(transaction);
+            }
         }
     }
 
-    private Optional<CanonicalTransactionRecord> findTransaction(
+    private java.util.Optional<CanonicalTransactionRecord> findByEventId(
             String eventId,
             MatchingState state) {
 
-        if (eventId == null || state == null) {
-            return Optional.empty();
+        if (eventId == null) {
+            return java.util.Optional.empty();
         }
 
         return java.util.stream.Stream.concat(
@@ -173,22 +268,7 @@ public class PendingReconciliationFinalizer {
                 .findFirst();
     }
 
-    private boolean containsSuccessfulResult(
-            List<MatchingResult> results) {
-
-        if (results == null) {
-            return false;
-        }
-
-        return results.stream().anyMatch(result ->
-                result != null &&
-                ("MATCHED".equals(result.getStatus())
-                        || "MATCHED_WITH_DIFFERENCE".equals(result.getStatus())
-                        || "DUPLICATE".equals(result.getStatus()))
-        );
-    }
-
-    private MatchingResult findUnmatchedResult(
+    private MatchingResult findSuccessfulResult(
             List<MatchingResult> results) {
 
         if (results == null) {
@@ -196,34 +276,141 @@ public class PendingReconciliationFinalizer {
         }
 
         return results.stream()
-                .filter(result ->
-                        result != null &&
-                        "UNMATCHED".equals(result.getStatus()))
+                .filter(this::isSuccessful)
                 .findFirst()
                 .orElse(null);
     }
 
-    private MatchingResult createUnmatchedResult(
-            CanonicalTransactionRecord transaction) {
+    private MatchingResult createUnmatchedGroupResult(
+            List<CanonicalTransactionRecord> transactions) {
 
-        String gatewayTransactionId =
-                "PAYMENT_GATEWAY".equals(transaction.getSource())
-                        ? transaction.getTransactionId()
-                        : null;
+        List<String> gatewayIds = transactions.stream()
+                .filter(transaction ->
+                        "PAYMENT_GATEWAY".equals(transaction.getSource()))
+                .map(CanonicalTransactionRecord::getTransactionId)
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .sorted()
+                .toList();
 
-        String bankTransactionId =
-                "BANK".equals(transaction.getSource())
-                        ? transaction.getTransactionId()
-                        : null;
+        List<String> bankIds = transactions.stream()
+                .filter(transaction ->
+                        "BANK".equals(transaction.getSource()))
+                .map(CanonicalTransactionRecord::getTransactionId)
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .sorted()
+                .toList();
+
+        if (gatewayIds.isEmpty() && bankIds.isEmpty()) {
+            throw new IllegalStateException(
+                    "Cannot create unmatched result without transaction IDs"
+            );
+        }
 
         return new MatchingResult(
                 "UNMATCHED",
-                gatewayTransactionId,
-                bankTransactionId,
+                gatewayIds.isEmpty()
+                        ? null
+                        : String.join(",", gatewayIds),
+                bankIds.isEmpty()
+                        ? null
+                        : String.join(",", bankIds),
                 "NO_MATCH",
                 0.0,
                 0,
-                "No matching transaction found before the reconciliation waiting period expired"
+                "No complete reconciliation match was found before the settlement waiting period expired"
         );
+    }
+
+    private Set<String> resolveMatchedEventIds(
+            MatchingResult result,
+            List<CanonicalTransactionRecord> transactions) {
+
+        Set<String> eventIds = new HashSet<>();
+
+        List<String> gatewayIds =
+                splitTransactionIds(result.getGatewayTransactionId());
+
+        List<String> bankIds =
+                splitTransactionIds(result.getBankTransactionId());
+
+        for (CanonicalTransactionRecord transaction : transactions) {
+
+            if (transaction == null
+                    || transaction.getEventId() == null) {
+                continue;
+            }
+
+            if ("PAYMENT_GATEWAY".equals(transaction.getSource())
+                    && gatewayIds.contains(
+                            transaction.getTransactionId())) {
+                eventIds.add(transaction.getEventId());
+            }
+
+            if ("BANK".equals(transaction.getSource())
+                    && bankIds.contains(
+                            transaction.getTransactionId())) {
+                eventIds.add(transaction.getEventId());
+            }
+        }
+
+        return eventIds;
+    }
+
+    private List<String> splitTransactionIds(String transactionIds) {
+
+        if (transactionIds == null || transactionIds.isBlank()) {
+            return List.of();
+        }
+
+        return java.util.Arrays.stream(transactionIds.split(","))
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .toList();
+    }
+
+    private void markGroupFinalized(
+            List<CanonicalTransactionRecord> transactions,
+            boolean caseCreated) {
+
+        Set<String> eventIds = new HashSet<>();
+
+        for (CanonicalTransactionRecord transaction : transactions) {
+            if (transaction != null
+                    && transaction.getEventId() != null) {
+                eventIds.add(transaction.getEventId());
+            }
+        }
+
+        pendingRepository.markFinalizedForEvents(
+                eventIds,
+                caseCreated
+        );
+    }
+
+    private String groupKey(PendingReconciliation pending) {
+
+        if (hasSettlementId(pending)) {
+            return "SETTLEMENT:" + pending.settlementId();
+        }
+
+        return "EVENT:" + pending.eventId();
+    }
+
+    private boolean hasSettlementId(PendingReconciliation pending) {
+
+        return pending != null
+                && pending.settlementId() != null
+                && !pending.settlementId().isBlank();
+    }
+
+    private boolean isSuccessful(MatchingResult result) {
+
+        return result != null
+                && ("MATCHED".equals(result.getStatus())
+                || "MATCHED_WITH_DIFFERENCE".equals(
+                        result.getStatus())
+                || "DUPLICATE".equals(result.getStatus()));
     }
 }

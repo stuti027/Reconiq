@@ -8,9 +8,9 @@ import java.time.Duration;
 
 public class MatchingStrategyDispatcher {
 
-    private final ReconciliationMatchingEngine matchingEngine;
     private static final long TIME_WINDOW_SECONDS = 300;
-    private static final double ALLOWED_DIFFERENCE = 50.00;
+
+    private final ReconciliationMatchingEngine matchingEngine;
 
     public MatchingStrategyDispatcher() {
         this.matchingEngine = new ReconciliationMatchingEngine();
@@ -24,11 +24,21 @@ public class MatchingStrategyDispatcher {
             return null;
         }
 
+        boolean sameTransaction =
+                sameTransactionId(gateway, bank);
+
+        boolean sameReference =
+                sameReferenceId(gateway, bank);
+
+        boolean sameReferenceKey =
+                sameReferenceKey(gateway, bank);
+
+        boolean sameSettlement =
+                sameSettlementId(gateway, bank);
+
         boolean sameBusinessIdentity =
-                sameTransactionId(gateway, bank)
-                || sameReferenceId(gateway, bank)
-                || sameReferenceKey(gateway, bank)
-                || sameSettlementId(gateway, bank);
+                sameTransaction || sameReference
+                        || sameReferenceKey || sameSettlement;
 
         if (sameBusinessIdentity
                 && gateway.getCanonicalStatus() != null
@@ -36,25 +46,19 @@ public class MatchingStrategyDispatcher {
                 && !gateway.getCanonicalStatus().equals(
                         bank.getCanonicalStatus())) {
 
-            return new MatchingResult(
-                    "UNMATCHED",
-                    gateway.getTransactionId(),
-                    bank.getTransactionId(),
+            return unmatched(
+                    gateway,
+                    bank,
                     "STATUS",
-                    amountDifference(gateway, bank),
-                    0,
                     "Status mismatch"
             );
         }
 
         if (sameBusinessIdentity && !hasAmount(gateway, bank)) {
-            return new MatchingResult(
-                    "UNMATCHED",
-                    gateway.getTransactionId(),
-                    bank.getTransactionId(),
+            return unmatched(
+                    gateway,
+                    bank,
                     "MISSING_AMOUNT",
-                    0.0,
-                    0,
                     "Missing amount"
             );
         }
@@ -64,49 +68,47 @@ public class MatchingStrategyDispatcher {
                 && bank.getCurrency() != null
                 && !sameCurrency(gateway, bank)) {
 
-            return new MatchingResult(
-                    "UNMATCHED",
-                    gateway.getTransactionId(),
-                    bank.getTransactionId(),
+            return unmatched(
+                    gateway,
+                    bank,
                     "CURRENCY",
-                    amountDifference(gateway, bank),
-                    0,
                     "Currency mismatch"
             );
         }
 
         /*
-         * Shared settlement fee tolerance.
-         *
-         * A settlement ID is a valid business link even when the
-         * gateway and bank reference IDs differ.
-         *
-         * Only accept a difference within the existing ₹50 tolerance.
-         * Larger differences continue through the other strategies.
+         * A shared settlement ID is a valid link when individual
+         * reference IDs differ. The partial amount service owns the
+         * configured amount tolerance.
          */
-        if (sameSettlementId(gateway, bank)
+        if (sameSettlement
                 && hasAmount(gateway, bank)
                 && sameCurrency(gateway, bank)
                 && !sameAmount(gateway, bank)) {
 
-            double difference = amountDifference(gateway, bank);
+            MatchingResult result =
+                    matchingEngine.partialAmountMatch(
+                            gateway.getTransactionId(),
+                            bank.getTransactionId(),
+                            gateway.getReferenceId(),
+                            bank.getReferenceId(),
+                            gateway.getAmount().doubleValue(),
+                            bank.getAmount().doubleValue(),
+                            gateway.getCurrency(),
+                            bank.getCurrency(),
+                            true
+                    );
 
-            if (Math.abs(difference) <= ALLOWED_DIFFERENCE) {
-                return new MatchingResult(
-                        "MATCHED_WITH_DIFFERENCE",
-                        gateway.getTransactionId(),
-                        bank.getTransactionId(),
-                        "PARTIAL_AMOUNT",
-                        difference,
-                        0,
-                        "Settlement amount difference within allowed threshold"
-                );
+            if (result != null
+                    && "MATCHED_WITH_DIFFERENCE".equals(
+                            result.getStatus())) {
+                return result;
             }
         }
 
-        if (sameTransactionId(gateway, bank)
+        if (sameTransaction
+                && sameReference
                 && hasAmount(gateway, bank)
-                && sameReferenceId(gateway, bank)
                 && sameAmount(gateway, bank)
                 && sameCurrency(gateway, bank)
                 && timestampsWithinWindow(gateway, bank)) {
@@ -125,9 +127,9 @@ public class MatchingStrategyDispatcher {
             );
         }
 
-        if (!sameTransactionId(gateway, bank)
+        if (!sameTransaction
+                && sameReference
                 && hasAmount(gateway, bank)
-                && sameReferenceId(gateway, bank)
                 && sameAmount(gateway, bank)
                 && sameCurrency(gateway, bank)
                 && timestampsWithinWindow(gateway, bank)) {
@@ -145,13 +147,36 @@ public class MatchingStrategyDispatcher {
                     timestamp(bank)
             );
 
-            if (result != null && "MATCHED".equals(result.getStatus())) {
+            if (isSuccessful(result)) {
                 return result;
             }
         }
 
+        /*
+         * If references differ but settlement ID, amount and currency
+         * agree, accept the one-to-one settlement match within the
+         * configured time window.
+         */
+        if (sameSettlement
+                && !sameReference
+                && hasAmount(gateway, bank)
+                && sameAmount(gateway, bank)
+                && sameCurrency(gateway, bank)
+                && timestampsWithinWindow(gateway, bank)) {
+
+            return new MatchingResult(
+                    "MATCHED",
+                    gateway.getTransactionId(),
+                    bank.getTransactionId(),
+                    "SETTLEMENT",
+                    0.0,
+                    timeDifferenceSeconds(gateway, bank),
+                    "Matched using shared settlement ID"
+            );
+        }
+
         if (hasAmount(gateway, bank)
-                && sameReferenceId(gateway, bank)
+                && sameReference
                 && sameCurrency(gateway, bank)
                 && !sameAmount(gateway, bank)) {
 
@@ -167,15 +192,16 @@ public class MatchingStrategyDispatcher {
             );
 
             if (result != null
-                    && "MATCHED_WITH_DIFFERENCE".equals(result.getStatus())) {
+                    && "MATCHED_WITH_DIFFERENCE".equals(
+                            result.getStatus())) {
                 return result;
             }
         }
 
         if (hasAmount(gateway, bank)
-                && sameReferenceId(gateway, bank)
-                && sameCurrency(gateway, bank)
+                && sameReference
                 && sameAmount(gateway, bank)
+                && sameCurrency(gateway, bank)
                 && timestampsWithinWindow(gateway, bank)) {
 
             return matchingEngine.timeWindowMatch(
@@ -193,10 +219,10 @@ public class MatchingStrategyDispatcher {
         }
 
         if (hasAmount(gateway, bank)
-                && hasReferenceKey(gateway, bank)
+                && sameReferenceKey
                 && sameCurrency(gateway, bank)) {
 
-            return matchingEngine.fuzzyMatch(
+            MatchingResult result = matchingEngine.fuzzyMatch(
                     gateway.getTransactionId(),
                     bank.getTransactionId(),
                     gateway.getReferenceKey(),
@@ -206,9 +232,39 @@ public class MatchingStrategyDispatcher {
                     gateway.getCurrency(),
                     bank.getCurrency()
             );
+
+            if (isSuccessful(result)) {
+                return result;
+            }
         }
 
         return null;
+    }
+
+    private MatchingResult unmatched(
+            CanonicalTransactionRecord gateway,
+            CanonicalTransactionRecord bank,
+            String strategy,
+            String details) {
+
+        return new MatchingResult(
+                "UNMATCHED",
+                gateway.getTransactionId(),
+                bank.getTransactionId(),
+                strategy,
+                amountDifference(gateway, bank),
+                timeDifferenceSeconds(gateway, bank),
+                details
+        );
+    }
+
+    private boolean sameTransactionId(
+            CanonicalTransactionRecord gateway,
+            CanonicalTransactionRecord bank) {
+
+        return gateway.getTransactionId() != null
+                && gateway.getTransactionId().equals(
+                        bank.getTransactionId());
     }
 
     private boolean sameReferenceId(
@@ -216,7 +272,9 @@ public class MatchingStrategyDispatcher {
             CanonicalTransactionRecord bank) {
 
         return gateway.getReferenceId() != null
-                && gateway.getReferenceId().equals(bank.getReferenceId());
+                && bank.getReferenceId() != null
+                && gateway.getReferenceId().equals(
+                        bank.getReferenceId());
     }
 
     private boolean sameReferenceKey(
@@ -225,7 +283,8 @@ public class MatchingStrategyDispatcher {
 
         return gateway.getReferenceKey() != null
                 && bank.getReferenceKey() != null
-                && gateway.getReferenceKey().equals(bank.getReferenceKey());
+                && gateway.getReferenceKey().equals(
+                        bank.getReferenceKey());
     }
 
     private boolean sameSettlementId(
@@ -234,24 +293,8 @@ public class MatchingStrategyDispatcher {
 
         return gateway.getSettlementId() != null
                 && !gateway.getSettlementId().isBlank()
-                && gateway.getSettlementId().equals(bank.getSettlementId());
-    }
-
-    private boolean sameAmount(
-            CanonicalTransactionRecord gateway,
-            CanonicalTransactionRecord bank) {
-
-        return gateway.getAmount() != null
-                && bank.getAmount() != null
-                && gateway.getAmount().compareTo(bank.getAmount()) == 0;
-    }
-
-    private boolean sameCurrency(
-            CanonicalTransactionRecord gateway,
-            CanonicalTransactionRecord bank) {
-
-        return gateway.getCurrency() != null
-                && gateway.getCurrency().equals(bank.getCurrency());
+                && gateway.getSettlementId().equals(
+                        bank.getSettlementId());
     }
 
     private boolean hasAmount(
@@ -262,15 +305,28 @@ public class MatchingStrategyDispatcher {
                 && bank.getAmount() != null;
     }
 
-    private boolean hasReferenceKey(
+    private boolean sameAmount(
             CanonicalTransactionRecord gateway,
             CanonicalTransactionRecord bank) {
 
-        return gateway.getReferenceKey() != null
-                && bank.getReferenceKey() != null;
+        return hasAmount(gateway, bank)
+                && gateway.getAmount().compareTo(
+                        bank.getAmount()) == 0;
     }
 
-    private String timestamp(CanonicalTransactionRecord transaction) {
+    private boolean sameCurrency(
+            CanonicalTransactionRecord gateway,
+            CanonicalTransactionRecord bank) {
+
+        return gateway.getCurrency() != null
+                && bank.getCurrency() != null
+                && gateway.getCurrency().equals(
+                        bank.getCurrency());
+    }
+
+    private String timestamp(
+            CanonicalTransactionRecord transaction) {
+
         return transaction.getEventTimestamp() == null
                 ? null
                 : transaction.getEventTimestamp().toString();
@@ -285,27 +341,29 @@ public class MatchingStrategyDispatcher {
             return false;
         }
 
+        return timeDifferenceSeconds(gateway, bank)
+                <= TIME_WINDOW_SECONDS;
+    }
+
+    private long timeDifferenceSeconds(
+            CanonicalTransactionRecord gateway,
+            CanonicalTransactionRecord bank) {
+
+        if (gateway.getEventTimestamp() == null
+                || bank.getEventTimestamp() == null) {
+            return 0;
+        }
+
         try {
-            long difference = Math.abs(
+            return Math.abs(
                     Duration.between(
                             gateway.getEventTimestamp(),
                             bank.getEventTimestamp()
                     ).getSeconds()
             );
-
-            return difference <= TIME_WINDOW_SECONDS;
-
         } catch (Exception exception) {
-            return false;
+            return Long.MAX_VALUE;
         }
-    }
-
-    private boolean sameTransactionId(
-            CanonicalTransactionRecord gateway,
-            CanonicalTransactionRecord bank) {
-
-        return gateway.getTransactionId() != null
-                && gateway.getTransactionId().equals(bank.getTransactionId());
     }
 
     private double amountDifference(
@@ -319,5 +377,13 @@ public class MatchingStrategyDispatcher {
         return gateway.getAmount()
                 .subtract(bank.getAmount())
                 .doubleValue();
+    }
+
+    private boolean isSuccessful(MatchingResult result) {
+
+        return result != null
+                && ("MATCHED".equals(result.getStatus())
+                || "MATCHED_WITH_DIFFERENCE".equals(
+                        result.getStatus()));
     }
 }

@@ -22,7 +22,8 @@ public class ReconciliationMatchingEngine {
         this.oneToOneMatchingService = new OneToOneMatchingService();
         this.oneToManyMatchingService = new OneToManyMatchingService();
         this.manyToOneMatchingService = new ManyToOneMatchingService();
-        this.partialAmountMatchingService = new PartialAmountMatchingService();
+        this.partialAmountMatchingService =
+                new PartialAmountMatchingService();
         this.duplicateDetectionService = new DuplicateDetectionService();
         this.fuzzyMatchingService = new FuzzyMatchingService();
     }
@@ -216,6 +217,30 @@ public class ReconciliationMatchingEngine {
                 bankAmount,
                 gatewayCurrency,
                 bankCurrency
+        );
+    }
+
+    public MatchingResult partialAmountMatch(
+            String gatewayTransactionId,
+            String bankTransactionId,
+            String gatewayReferenceId,
+            String bankReferenceId,
+            double gatewayAmount,
+            double bankAmount,
+            String gatewayCurrency,
+            String bankCurrency,
+            boolean allowDifferentReferences) {
+
+        return partialAmountMatchingService.match(
+                gatewayTransactionId,
+                bankTransactionId,
+                gatewayReferenceId,
+                bankReferenceId,
+                gatewayAmount,
+                bankAmount,
+                gatewayCurrency,
+                bankCurrency,
+                allowDifferentReferences
         );
     }
 
