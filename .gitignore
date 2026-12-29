@@ -65,3 +65,13 @@ data/
 # Generated benchmark artifacts
 models/
 benchmarks/results/
+
+# MLflow generated tracking data
+mlruns/
+
+# Anomaly pipeline generated results
+anomaly-service/results/
+
+# Local MLflow database
+mlflow.db
+mlflow.db-journal

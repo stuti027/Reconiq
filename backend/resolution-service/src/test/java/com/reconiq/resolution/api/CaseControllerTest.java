@@ -39,7 +39,8 @@ class CaseControllerTest {
                 "CASE-001",
                 List.of("EVENT-001", "EVENT-002"),
                 new BigDecimal("150.00"),
-                new BigDecimal("0.85")
+                new BigDecimal("0.85"),
+                null
         );
 
         CaseSnapshot snapshot = new CaseSnapshot(
