@@ -404,7 +404,7 @@ Request bodies (the reviewer is **never** in the body; it comes from the logged-
 { "reason": "Needs a second look" }
 ```
 - `action`: `FEE_WRITE_OFF`, `LEDGER_ADJUSTMENT`, `RETRY_SETTLEMENT`, `MANUAL_ESCALATION`.
-- `notes` is required to reject.
+- `notes` is required to approve and to reject, and `reason` is required to reopen. Blank text is refused.
 - Response: Phase 5's case snapshot, unchanged.
 - Phase 5's 409 becomes `{ "error": "Already decided by someone else" }`; its 422 is passed on.
 

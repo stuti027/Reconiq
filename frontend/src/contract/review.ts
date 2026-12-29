@@ -69,7 +69,7 @@ export interface ReviewKpis {
 
 export interface ApproveRequest {
   action: ReviewAction;
-  notes: string | null;
+  notes: string;
 }
 
 export interface RejectRequest {
@@ -78,7 +78,7 @@ export interface RejectRequest {
 }
 
 export interface ReopenRequest {
-  reason: string | null;
+  reason: string;
 }
 
 const NOT_REPORTED: Maybe<number> = { available: false, reason: "PHASE5_NOT_PERSISTED" };

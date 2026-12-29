@@ -26,6 +26,7 @@ import {
   type ReviewQueue,
 } from "../contract/review";
 import { reasonText } from "../contract/reasons";
+import { decisionError, type ReviewDecision } from "../contract/reviewValidation";
 import { isUnavailable, type Maybe } from "../contract/types";
 import "./Review.css";
 
@@ -134,15 +135,11 @@ function ReviewBody() {
     setSuccess(null);
   }
 
-  async function run(kind: "approve" | "reject" | "reopen") {
+  async function run(kind: ReviewDecision) {
     if (!selected || submitting || !canAct) return;
-    if (kind === "reject" && notes.trim() === "") {
-      setFormError("Notes are required before a case can be rejected.");
-      setSuccess(null);
-      return;
-    }
-    if (kind === "approve" && action === "") {
-      setFormError("Choose an action before approving.");
+    const invalid = decisionError(kind, action, notes);
+    if (invalid) {
+      setFormError(invalid);
       setSuccess(null);
       return;
     }
@@ -153,11 +150,11 @@ function ReviewBody() {
     if (selectedId) setHistoryLoading(true);
     try {
       if (kind === "approve") {
-        await approveReview(selected.caseId, { action: action as ReviewAction, notes: notes.trim() || null }, username);
+        await approveReview(selected.caseId, { action: action as ReviewAction, notes: notes.trim() }, username);
       } else if (kind === "reject") {
         await rejectReview(selected.caseId, { notes: notes.trim(), closeImmediately: false }, username);
       } else {
-        await reopenReview(selected.caseId, { reason: notes.trim() || null }, username);
+        await reopenReview(selected.caseId, { reason: notes.trim() }, username);
       }
       setSuccess(
         kind === "approve" ? "Case approved." : kind === "reject" ? "Case rejected." : "Case reopened.",
@@ -364,13 +361,14 @@ function ReviewBody() {
                   </select>
                 </label>
                 <label>
-                  Notes
+                  Notes (required)
                   <textarea
                     rows={4}
                     value={notes}
                     disabled={!canAct || submitting}
                     onChange={(event) => setNotes(event.target.value)}
-                    placeholder="Required to reject"
+                    required
+                    placeholder="Required to approve, reject, or reopen"
                   />
                 </label>
                 {formError && (

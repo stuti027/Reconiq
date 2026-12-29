@@ -141,6 +141,25 @@ class ResolutionWorkflowIntegrationTest {
     }
 
     @Test
+    void approvalAndRejectionWithoutANoteAreRefusedAndChangeNothing() throws Exception {
+        seedCase("note-case", "8.00", "0.30");
+        postCallback(callback("note-case", "LOW_CONFIDENCE", "\"Possible duplicate\"", "[]", "null", 1));
+
+        for (String notes : List.of("", ",\"notes\":null", ",\"notes\":\"\"", ",\"notes\":\"   \"")) {
+            mockMvc.perform(post("/api/v1/workflows/note-case/approve")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"reviewerId\":\"asha\",\"action\":\"LEDGER_ADJUSTMENT\"" + notes + "}"))
+                    .andExpect(status().isUnprocessableEntity());
+            mockMvc.perform(post("/api/v1/workflows/note-case/reject")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"reviewerId\":\"asha\",\"closeImmediately\":true" + notes + "}"))
+                    .andExpect(status().isUnprocessableEntity());
+        }
+
+        assertThat(states(getHistory("note-case"))).containsExactly("INVESTIGATING", "PENDING_REVIEW");
+    }
+
+    @Test
     void failedCallbackCanBeRejectedAndReopenedForInvestigation() throws Exception {
         seedCase("reopen-case", "7.00", "0.40");
         JsonNode callbackResult = postCallback(callback(
