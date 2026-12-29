@@ -106,6 +106,15 @@ amount adapter intentionally has no seeded data. When Person B supplies JPA
 adapter beans for all three ports, Spring's `@ConditionalOnMissingBean`
 fallback configuration allows those beans to replace the in-memory defaults.
 
+## Docker
+
+`docker-compose.phase8.yml` in the repository root builds and runs this service with the team stack; its header lists
+the command and the settings.
+
+This service has no authentication: whoever reaches it can approve, change, or delete cases, and `reviewerId` is
+accepted as sent. Its port is therefore not published. Reviews go through reporting-service, which allows only
+signed-in reviewers and sends their verified name. Do not expose port `8085` beyond the local machine.
+
 ## Tests
 
 Run the service test suite from this directory:
