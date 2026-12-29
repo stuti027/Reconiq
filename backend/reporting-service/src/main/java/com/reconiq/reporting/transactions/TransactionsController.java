@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.reconiq.reporting.common.Available;
 import com.reconiq.reporting.common.PageParams;
 import com.reconiq.reporting.common.PageResult;
-import com.reconiq.reporting.common.UnavailableReason;
+import com.reconiq.reporting.matching.MatchDtos.MatchSummary;
 import com.reconiq.reporting.transactions.TransactionDtos.TransactionDetail;
 import com.reconiq.reporting.transactions.TransactionDtos.TransactionRow;
 import com.reconiq.reporting.transactions.TransactionDtos.TransactionStats;
@@ -36,8 +36,9 @@ public class TransactionsController {
             @RequestParam(required = false) String currency,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
-            @RequestParam(required = false) String q) {
-        return service.stats(TransactionFilter.of(source, merchant, status, currency, from, to, q));
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String match) {
+        return service.stats(TransactionFilter.of(source, merchant, status, currency, from, to, q, match));
     }
 
     @GetMapping("/transactions")
@@ -49,10 +50,11 @@ public class TransactionsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) String match,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
             @RequestParam(required = false) String sort) {
-        return service.list(TransactionFilter.of(source, merchant, status, currency, from, to, q),
+        return service.list(TransactionFilter.of(source, merchant, status, currency, from, to, q, match),
                 TransactionSort.parse(sort), PageParams.of(page, size));
     }
 
@@ -61,9 +63,8 @@ public class TransactionsController {
         return service.detail(eventId);
     }
 
-    /** Switched on in part 7.6.1, when Phase 3 stores its results. */
     @GetMapping("/reconciliation/summary")
-    public Available<Object> reconciliationSummary() {
-        return Available.unavailable(UnavailableReason.PHASE3_RESULTS_NOT_STORED);
+    public Available<MatchSummary> reconciliationSummary() {
+        return service.reconciliationSummary();
     }
 }

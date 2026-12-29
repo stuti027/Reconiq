@@ -28,6 +28,11 @@ services:
       - ../../../docker/postgres/reporting-readonly.sql:/docker-entrypoint-initdb.d/04-reporting-readonly.sql:ro
       # Sample data into all three.
       - ./05-seed.sql:/docker-entrypoint-initdb.d/05-seed.sql:ro
+      # Phase 3 and Phase 6 tables, exactly as their own migrations create them, and hand-made results for both.
+      - ../../reconciliation-service/src/main/resources/db/migration/V1__create_match_results.sql:/docker-entrypoint-initdb.d/06-a-matching.sql:ro
+      - ../../../anomaly-service/db/migration/V1__create_anomaly_results.sql:/docker-entrypoint-initdb.d/06-b-anomalies.sql:ro
+      - ../../../anomaly-service/db/migration/V2__add_pattern_score.sql:/docker-entrypoint-initdb.d/06-c-anomalies.sql:ro
+      - ./06-seed-matching-anomalies.sql:/docker-entrypoint-initdb.d/06-d-seed.sql:ro
       - ../../../sample-data-file/sample_data.json:/seed/sample_data.json:ro
     healthcheck:
       # Over TCP: during the init scripts Postgres listens on its local socket only, so this waits for them.

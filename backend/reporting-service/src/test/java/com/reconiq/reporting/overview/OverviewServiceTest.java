@@ -14,25 +14,38 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.reconiq.reporting.common.Available;
 import com.reconiq.reporting.common.KeyCount;
+import com.reconiq.reporting.common.Rates;
 import com.reconiq.reporting.common.SourceTables;
+import com.reconiq.reporting.common.UnavailableReason;
 import com.reconiq.reporting.ingestion.IngestionSource;
+import com.reconiq.reporting.matching.MatchingService;
 
 class OverviewServiceTest {
 
     private final OverviewRepository repository = mock(OverviewRepository.class);
     private final IngestionSource ingestion = mock(IngestionSource.class);
     private final SourceTables tables = mock(SourceTables.class);
+    private final MatchingService matching = mock(MatchingService.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-30T10:00:00Z"), ZoneOffset.UTC);
-    private final OverviewService service = new OverviewService(repository, ingestion, tables, clock);
+    private final OverviewService service = new OverviewService(repository, ingestion, tables, matching, clock);
     // Same date setting as Spring Boot's own mapper: instants as ISO text, not numbers.
     private final ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+
+    @BeforeEach
+    void matchedCounts() {
+        when(matching.matchRate(197)).thenReturn(Available.of(0.5));
+        when(matching.matchRate(0)).thenReturn(Available.unavailable(UnavailableReason.NO_DATA_YET));
+        when(matching.matchedTransactions()).thenReturn(Available.of(98L));
+    }
 
     private Map<?, ?> json(Object value) throws Exception {
         return mapper.readValue(mapper.writeValueAsString(value), Map.class);
@@ -56,12 +69,12 @@ class OverviewServiceTest {
     }
 
     @Test
-    void matchRateAndClosedCasesWaitForPhases3And5() throws Exception {
+    void withoutCanonicalRowsMatchRateIsNotReadyAndClosedCasesWaitForPhase5() throws Exception {
         when(tables.exists(anyString())).thenReturn(false);
 
         Map<?, ?> body = json(service.overview());
 
-        assertThat(body.get("matchRate")).isEqualTo(Map.of("available", false, "reason", "PHASE3_RESULTS_NOT_STORED"));
+        assertThat(body.get("matchRate")).isEqualTo(Map.of("available", false, "reason", "SOURCE_NOT_READY"));
         assertThat(body.get("closedCases")).isEqualTo(Map.of("available", false, "reason", "PHASE5_NOT_PERSISTED"));
         assertThat(body.get("generatedAt")).isEqualTo("2026-11-30T10:00:00Z");
     }
@@ -100,9 +113,9 @@ class OverviewServiceTest {
 
     @Test
     void ratioRoundsToFourDecimals() {
-        assertThat(OverviewService.ratio(2, 3)).isEqualTo(0.6667);
-        assertThat(OverviewService.ratio(1, 3)).isEqualTo(0.3333);
-        assertThat(OverviewService.ratio(3, 3)).isEqualTo(1.0);
+        assertThat(Rates.ratio(2, 3)).isEqualTo(0.6667);
+        assertThat(Rates.ratio(1, 3)).isEqualTo(0.3333);
+        assertThat(Rates.ratio(3, 3)).isEqualTo(1.0);
     }
 
     @Test
@@ -120,10 +133,10 @@ class OverviewServiceTest {
         assertThat(field(stages, "key"))
                 .isEqualTo(List.of("INGESTED", "NORMALIZED", "MATCHED", "INVESTIGATED", "RESOLVED", "CLOSED"));
         // Labels as in wireframe 02.
-        assertThat(field(stages, "label")).isEqualTo(List.of("Ingested", "Canonical", "Matched / unmatched",
+        assertThat(field(stages, "label")).isEqualTo(List.of("Ingested", "Canonical", "Matched",
                 "Investigated", "Resolved by agent", "Closed (Phase 5)"));
         assertThat(field(stages, "count")).isEqualTo(List.of(
-                197, 197, Map.of("available", false, "reason", "PHASE3_RESULTS_NOT_STORED"),
+                197, 197, 98,
                 5, 2, Map.of("available", false, "reason", "PHASE5_NOT_PERSISTED")));
     }
 

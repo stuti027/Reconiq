@@ -110,7 +110,42 @@ class TransactionsDbTest {
         Map<?, ?> payload = (Map<?, ?>) raw.get("rawPayload");
         assertThat(payload.get("event_id")).isEqualTo("evt_gw_curr_001");
 
-        assertThat(d.get("matchResults")).isEqualTo(Map.of("available", false, "reason", "PHASE3_RESULTS_NOT_STORED"));
+        assertThat((List<?>) d.get("matchResults")).hasSize(1);
+        assertThat((Map<?, ?>) ((List<?>) d.get("matchResults")).get(0))
+                .extracting("status", "strategy", "gatewayEventId", "bankEventId")
+                .containsExactly("UNMATCHED", "CURRENCY", "evt_gw_curr_001", "evt_bank_curr_001");
+    }
+
+    @Test
+    void matchResultsUseTheLatestResultPerTransaction() throws Exception {
+        Map<?, ?> s = getJson("/api/reporting/reconciliation/summary");
+
+        assertThat(s.get("transactions")).isEqualTo(197);
+        assertThat(s.get("withResult")).isEqualTo(25);
+        assertThat(s.get("matchRate")).isEqualTo(0.0812); // (14 + 2) / 197
+        assertThat(s.get("byStatus")).isEqualTo(List.of(
+                Map.of("key", "MATCHED", "count", 14), Map.of("key", "UNMATCHED", "count", 7),
+                Map.of("key", "DUPLICATE", "count", 2), Map.of("key", "MATCHED_WITH_DIFFERENCE", "count", 2)));
+        assertThat(s.get("byStrategy")).isEqualTo(List.of(
+                Map.of("key", "MANY_TO_1", "count", 4), Map.of("key", "1_TO_MANY", "count", 3),
+                Map.of("key", "EXACT", "count", 3), Map.of("key", "FUZZY", "count", 2),
+                Map.of("key", "PARTIAL_AMOUNT", "count", 2), Map.of("key", "TIME_WINDOW", "count", 2)));
+    }
+
+    @Test
+    void theMatchFilterAndTheRowsAgree() throws Exception {
+        for (Map.Entry<String, Integer> e : Map.of("MATCHED", 14, "UNMATCHED", 7, "DUPLICATE", 2).entrySet()) {
+            Map<?, ?> page = getJson("/api/reporting/transactions?match=" + e.getKey());
+            assertThat(page.get("total")).as(e.getKey()).isEqualTo(e.getValue());
+            assertThat((List<?>) page.get("items"))
+                    .allSatisfy(row -> assertThat(((Map<?, ?>) row).get("matchStatus")).isEqualTo(e.getKey()));
+        }
+        // An old failed attempt is still stored for this event; its latest result is the match.
+        Map<?, ?> time = getJson("/api/reporting/transactions?q=evt_gw_time_001");
+        assertThat(((Map<?, ?>) ((List<?>) time.get("items")).get(0)).get("matchStatus")).isEqualTo("MATCHED");
+        Map<?, ?> stats = getJson("/api/reporting/transactions/stats?match=MATCHED");
+        assertThat(stats.get("bySource")).isEqualTo(List.of(
+                Map.of("key", "BANK", "count", 7), Map.of("key", "PAYMENT_GATEWAY", "count", 7)));
     }
 
     @Test
@@ -125,11 +160,5 @@ class TransactionsDbTest {
                 .andExpect(jsonPath("$.error").value("Invalid value for parameter: from"));
         mockMvc.perform(get("/api/reporting/transactions?size=101"))
                 .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void reconciliationSummaryWaitsForPhase3() throws Exception {
-        assertThat(getJson("/api/reporting/reconciliation/summary"))
-                .isEqualTo(Map.of("available", false, "reason", "PHASE3_RESULTS_NOT_STORED"));
     }
 }

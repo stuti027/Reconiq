@@ -22,9 +22,8 @@ import com.reconiq.reporting.common.UnavailableReason;
 /**
  * Page 1 health list and runtime counters (part 7.1.2).
  *
- * Health: Phases 2, 4 and 5 are called at the same time, each with a 2 s limit, and the whole list is kept for 10 s
- * so dashboard polling doesn't hit the services on every request. Phases 1 and 3 have no health endpoint; Phase 6
- * isn't built yet.
+ * Health: Phases 2, 4, 5 and 6 are called at the same time, each with a 2 s limit, and the whole list is kept for 10 s
+ * so dashboard polling doesn't hit the services on every request. Phases 1 and 3 have no health endpoint.
  */
 @Service
 public class HealthService {
@@ -43,7 +42,7 @@ public class HealthService {
         this.settings = settings;
         this.clock = healthClock;
         // Own small pool: the services are called at the same time, so one slow service doesn't delay the others.
-        this.executor = Executors.newFixedThreadPool(4, runnable -> {
+        this.executor = Executors.newFixedThreadPool(6, runnable -> {
             Thread thread = new Thread(runnable, "health-probe");
             thread.setDaemon(true);
             return thread;
@@ -66,6 +65,7 @@ public class HealthService {
         CompletableFuture<ServiceHealth> phase2 = probe(2, "normalization-service", settings.phase2Url() + "/health", checkedAt);
         CompletableFuture<ServiceHealth> phase4 = probe(4, "ai-service", settings.phase4Url() + "/health", checkedAt);
         CompletableFuture<ServiceHealth> phase5 = probe(5, "resolution-service", settings.phase5Url() + "/actuator/health", checkedAt);
+        CompletableFuture<ServiceHealth> phase6 = probe(6, "anomaly-service", settings.phase6Url() + "/health", checkedAt);
 
         List<ServiceHealth> services = new ArrayList<>();
         services.add(fixed(1, "ingestion", ServiceHealth.UNKNOWN, ServiceHealth.NO_HEALTH_ENDPOINT, checkedAt));
@@ -73,7 +73,7 @@ public class HealthService {
         services.add(fixed(3, "reconciliation-service", ServiceHealth.UNKNOWN, ServiceHealth.NO_HEALTH_ENDPOINT, checkedAt));
         services.add(phase4.join());
         services.add(phase5.join());
-        services.add(fixed(6, "anomaly-detection", ServiceHealth.NOT_BUILT, null, checkedAt));
+        services.add(phase6.join());
 
         HealthResponse response = new HealthResponse(List.copyOf(services), settings.cacheFor().toSeconds());
         cached = new Cached(now, response);

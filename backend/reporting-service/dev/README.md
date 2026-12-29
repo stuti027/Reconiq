@@ -1,7 +1,7 @@
 # Dev database for reporting-service
 
 A local Postgres (port **55432**) with the team's real table definitions and the sample data, for building and
-testing the dashboard without running Phases 1, 2 and 4.
+testing the dashboard without running Phases 1, 2, 3, 4 and 6.
 
 | Init script | What it loads |
 |---|---|
@@ -10,6 +10,8 @@ testing the dashboard without running Phases 1, 2 and 4.
 | `03-investigation.sql` | Phase 4's tables (copied from ai-service, which creates them on start-up) |
 | `04-reporting-readonly.sql` | The read-only role `reconiq_reporting` (`docker/postgres/reporting-readonly.sql`) |
 | `05-seed.sql` | `sample-data-file/sample_data.json` into all three, plus 5 hand-made cases |
+| `06-a` to `06-c` | Phase 3's and Phase 6's tables (their own migrations, mounted as is) |
+| `06-d-seed.sql` | Hand-made results for both (`06-seed-matching-anomalies.sql`) |
 
 ## Use it (from the repo root)
 
@@ -52,9 +54,13 @@ docker compose -f backend/reporting-service/dev/docker-compose.dev-db.yml down -
 | `seed-curr-001` | PHASE_3 | AWAITING_DELIVERY | LOW_CONFIDENCE (Phase 5 answered 503 twice) |
 | `seed-anom-001` | PHASE_6 | DELIVERED | FAILED, `LLM_OUTPUT_INVALID`, finished 1 h before seeding |
 | `seed-new-001` | PHASE_3 | RECEIVED | none yet |
+- 17 match results covering 25 events. Latest per event: 14 `MATCHED`, 2 `MATCHED_WITH_DIFFERENCE`, 2 `DUPLICATE`,
+  7 `UNMATCHED`.
+- 20 anomaly results covering 19 events (one was scored twice). Latest per event: 11 flagged, 2 of them by the score
+  alone.
 
 Case times are relative to when the database was created. After 24 h the FAILED case drops out of
 "failed in the last 24 h"; recreate the database (`down -v`, `up`) to reset.
 
-**Limits:** the canonical rows are built by SQL that follows Phase 2's rules, not by Phase 2's code, and the cases
-are hand-made. Part 7.8 checks the dashboard against the real pipeline.
+**Limits:** the canonical rows are built by SQL that follows Phase 2's rules, not by Phase 2's code, and the cases,
+match results and anomaly results are hand-made. Part 7.8 checks the dashboard against the real pipeline.

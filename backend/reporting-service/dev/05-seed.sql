@@ -128,11 +128,11 @@ VALUES
     2, now() + INTERVAL '1 minute', 'Phase 5 answered HTTP 503', NULL
 ),
 (
-    'seed-anom-001', 'PHASE_6', '["TXN-ANOM-SMALL-001"]', '{}', 'seed-anom-001', 'DELIVERED',
+    'seed-anom-001', 'PHASE_6', '["evt_anom_small_001"]', '{}', 'seed-anom-001', 'DELIVERED',
     now() - INTERVAL '70 minutes', 1,
     jsonb_build_object(
         'schema_version', 1, 'case_id', 'seed-anom-001', 'source_phase', 'PHASE_6',
-        'transaction_ids', '["TXN-ANOM-SMALL-001"]'::jsonb, 'status', 'FAILED',
+        'transaction_ids', '["evt_anom_small_001"]'::jsonb, 'status', 'FAILED',
         'root_cause', NULL,
         'cited_evidence', '[]'::jsonb,
         'examined_evidence', '[{"kind": "transaction", "ref_id": "evt_anom_small_001"}]'::jsonb,

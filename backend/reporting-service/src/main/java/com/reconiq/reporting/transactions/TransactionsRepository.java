@@ -86,7 +86,8 @@ public class TransactionsRepository {
                         rs.getString("status"),
                         rs.getString("canonical_status"),
                         rs.getString("merchant_id"),
-                        rs.getString("settlement_id")));
+                        rs.getString("settlement_id"),
+                        null));
     }
 
     /** By event_id, the primary key. Never by transaction_id: 81 of the 197 sample events share one. */

@@ -58,7 +58,7 @@ class OverviewDbTest {
                 Map.of("day", "2026-08-21", "count", 19),
                 Map.of("day", "2026-08-22", "count", 13),
                 Map.of("day", "2026-08-23", "count", 24)));
-        assertThat(o.get("matchRate")).isEqualTo(Map.of("available", false, "reason", "PHASE3_RESULTS_NOT_STORED"));
+        assertThat(o.get("matchRate")).isEqualTo(0.0812);
         assertThat(o.get("closedCases")).isEqualTo(Map.of("available", false, "reason", "PHASE5_NOT_PERSISTED"));
     }
 
@@ -84,7 +84,7 @@ class OverviewDbTest {
 
         List<?> stages = (List<?>) f.get("stages");
         assertThat(OverviewServiceTest.field(stages, "count")).isEqualTo(List.of(
-                197, 197, Map.of("available", false, "reason", "PHASE3_RESULTS_NOT_STORED"),
+                197, 197, 16,
                 5, 2, Map.of("available", false, "reason", "PHASE5_NOT_PERSISTED")));
     }
 }

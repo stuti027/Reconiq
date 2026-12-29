@@ -17,6 +17,7 @@ import com.reconiq.reporting.common.PageParams;
 import com.reconiq.reporting.common.SourceNotReadyException;
 import com.reconiq.reporting.common.SourceTables;
 import com.reconiq.reporting.ingestion.IngestionSource;
+import com.reconiq.reporting.matching.MatchingService;
 import com.reconiq.reporting.transactions.TransactionDtos.CanonicalRow;
 
 class TransactionsServiceTest {
@@ -24,9 +25,10 @@ class TransactionsServiceTest {
     private final TransactionsRepository repository = mock(TransactionsRepository.class);
     private final IngestionSource ingestion = mock(IngestionSource.class);
     private final SourceTables tables = mock(SourceTables.class);
-    private final TransactionsService service = new TransactionsService(repository, ingestion, tables);
+    private final MatchingService matching = mock(MatchingService.class);
+    private final TransactionsService service = new TransactionsService(repository, ingestion, tables, matching);
     private final ObjectMapper mapper = new ObjectMapper();
-    private final TransactionFilter none = TransactionFilter.of(null, null, null, null, null, null, null);
+    private final TransactionFilter none = TransactionFilter.of(null, null, null, null, null, null, null, null);
 
     private String json(Object value) throws Exception {
         return mapper.writeValueAsString(value);
@@ -41,6 +43,17 @@ class TransactionsServiceTest {
                 .isInstanceOf(SourceNotReadyException.class);
         assertThatThrownBy(() -> service.detail("evt_gw_curr_001")).isInstanceOf(SourceNotReadyException.class);
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    void filteringByMatchResultNeedsPhase3sTableButTheListWithoutItDoesNot() {
+        when(tables.exists(SourceTables.CANONICAL)).thenReturn(true);
+        when(matching.isAvailable()).thenReturn(false);
+        TransactionFilter matched = TransactionFilter.of(null, null, null, null, null, null, null, "matched");
+
+        assertThatThrownBy(() -> service.list(matched, TransactionSort.DEFAULT, PageParams.of(null, null)))
+                .isInstanceOf(SourceNotReadyException.class);
+        assertThat(service.list(none, TransactionSort.DEFAULT, PageParams.of(null, null)).items()).isEmpty();
     }
 
     @Test

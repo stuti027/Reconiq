@@ -40,9 +40,9 @@ class ContractJsonTest {
 
     @Test
     void unavailableValueIsTheReasonObjectNeverZero() throws Exception {
-        Available<Double> rate = Available.unavailable(UnavailableReason.PHASE3_RESULTS_NOT_STORED);
+        Available<Double> rate = Available.unavailable(UnavailableReason.PHASE5_NOT_PERSISTED);
         assertThat(mapper.writeValueAsString(Map.of("matchRate", rate)))
-                .isEqualTo("{\"matchRate\":{\"available\":false,\"reason\":\"PHASE3_RESULTS_NOT_STORED\"}}");
+                .isEqualTo("{\"matchRate\":{\"available\":false,\"reason\":\"PHASE5_NOT_PERSISTED\"}}");
     }
 
     @Test

@@ -26,7 +26,7 @@ import com.reconiq.reporting.common.Available;
 import com.sun.net.httpserver.HttpServer;
 
 /**
- * Part 7.1.2 against fake services (the JDK's HttpServer) that answer like Phases 2, 4 and 5 really do.
+ * Part 7.1.2 against fake services (the JDK's HttpServer) that answer like Phases 2, 4, 5 and 6 really do.
  * Done-when: with a service stopped, its row shows DOWN within 2 s and the other rows still load.
  */
 class HealthServiceTest {
@@ -99,7 +99,11 @@ class HealthServiceTest {
     }
 
     private HealthService service(String phase2, String phase4, String phase5) {
-        HealthSettings settings = new HealthSettings(phase2, phase4, phase5, Duration.ofSeconds(2), Duration.ofSeconds(10));
+        return service(phase2, phase4, phase5, base + "/p6");
+    }
+
+    private HealthService service(String phase2, String phase4, String phase5, String phase6) {
+        HealthSettings settings = new HealthSettings(phase2, phase4, phase5, phase6, Duration.ofSeconds(2), Duration.ofSeconds(10));
         return new HealthService(new ServiceCaller(mapper, settings), settings, clock);
     }
 
@@ -124,10 +128,11 @@ class HealthServiceTest {
     }
 
     @Test
-    void listsAllSixPhasesInOrderWithFixedRowsForPhases1And3And6() throws Exception {
+    void listsAllSixPhasesInOrderWithFixedRowsForPhases1And3() throws Exception {
         answer("/p2/health", 200, "{\"status\":\"UP\"}", 0);
         answer("/p4/health", 503, "{\"status\":\"DOWN\",\"database\":{\"status\":\"DOWN\"}}", 0);
         answer("/p5/actuator/health", 503, "{\"status\":\"DOWN\"}", 0);
+        answer("/p6/health", 200, "{\"status\":\"UP\",\"model_load_status\":\"loaded\",\"threshold\":0.7}", 0);
 
         HealthResponse h = service(base + "/p2", base + "/p4", base + "/p5").health();
 
@@ -135,7 +140,8 @@ class HealthServiceTest {
         assertThat(row(h, 1).status()).isEqualTo("UNKNOWN");
         assertThat(row(h, 1).reason()).isEqualTo("NO_HEALTH_ENDPOINT");
         assertThat(row(h, 3).reason()).isEqualTo("NO_HEALTH_ENDPOINT");
-        assertThat(row(h, 6).status()).isEqualTo("NOT_BUILT");
+        assertThat(row(h, 6).status()).isEqualTo("UP");
+        assertThat(row(h, 6).details().path("threshold").asDouble()).isEqualTo(0.7);
         assertThat(row(h, 4).status()).isEqualTo("DOWN");
         assertThat(row(h, 5).status()).isEqualTo("DOWN");
         assertThat(h.cacheSeconds()).isEqualTo(10);
@@ -170,7 +176,7 @@ class HealthServiceTest {
         assertThat(row(h, 5).status()).isEqualTo("DOWN");
         assertThat(row(h, 5).reason()).isEqualTo("TIMEOUT");
         assertThat(row(h, 2).status()).isEqualTo("UP");
-        // All three are called at the same time: the whole list takes about 2 s, not 2 + 2 + 2.
+        // All of them are called at the same time: the whole list takes about 2 s, not 2 s each.
         assertThat(elapsedMs).isBetween(1900L, 3000L);
     }
 

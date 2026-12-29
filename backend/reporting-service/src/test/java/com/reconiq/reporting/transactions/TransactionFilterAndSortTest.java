@@ -14,7 +14,7 @@ class TransactionFilterAndSortTest {
 
     @Test
     void noFilterMeansNoWhereClause() {
-        SqlWhere where = TransactionFilter.of(null, " ", "", null, null, null, null).where();
+        SqlWhere where = TransactionFilter.of(null, " ", "", null, null, null, null, null).where();
         assertThat(where.sql()).isEmpty();
         assertThat(where.params().getParameterNames()).isEmpty();
     }
@@ -22,7 +22,7 @@ class TransactionFilterAndSortTest {
     @Test
     void valuesAreBoundNeverPastedIntoTheSql() {
         String hostile = "x' OR '1'='1";
-        SqlWhere where = TransactionFilter.of(hostile, hostile, null, null, null, null, hostile).where();
+        SqlWhere where = TransactionFilter.of(hostile, hostile, null, null, null, null, hostile, null).where();
         assertThat(where.sql()).doesNotContain("OR '1'");
         assertThat(where.sql()).contains("c.source = :source", "c.merchant_id = :merchant", "ILIKE :q");
         assertThat(where.params().getValue("merchant")).isEqualTo(hostile);
@@ -30,7 +30,7 @@ class TransactionFilterAndSortTest {
 
     @Test
     void enumLikeFiltersAreTrimmedAndUpperCased() {
-        TransactionFilter f = TransactionFilter.of(" bank ", "MER003", "completed", "inr", null, null, null);
+        TransactionFilter f = TransactionFilter.of(" bank ", "MER003", "completed", "inr", null, null, null, null);
         assertThat(f.source()).isEqualTo("BANK");
         assertThat(f.status()).isEqualTo("COMPLETED");
         assertThat(f.currency()).isEqualTo("INR");
@@ -39,19 +39,21 @@ class TransactionFilterAndSortTest {
 
     @Test
     void invalidFiltersAre400() {
-        assertThatThrownBy(() -> TransactionFilter.of(null, null, "DONE", null, null, null, null))
+        assertThatThrownBy(() -> TransactionFilter.of(null, null, "DONE", null, null, null, null, null))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> TransactionFilter.of(null, null, null, null, null, null, null, "ALMOST"))
                 .isInstanceOf(BadRequestException.class);
         Instant t = Instant.parse("2026-08-20T00:00:00Z");
-        assertThatThrownBy(() -> TransactionFilter.of(null, null, null, null, t, t, null))
+        assertThatThrownBy(() -> TransactionFilter.of(null, null, null, null, t, t, null, null))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> TransactionFilter.of(null, null, null, null, null, null, "x".repeat(101)))
+        assertThatThrownBy(() -> TransactionFilter.of(null, null, null, null, null, null, "x".repeat(101), null))
                 .isInstanceOf(BadRequestException.class);
     }
 
     @Test
     void searchMatchesPercentAndUnderscoreLiterally() {
         assertThat(TransactionFilter.escapeLike("evt_gw%1\\")).isEqualTo("evt\\_gw\\%1\\\\");
-        SqlWhere where = TransactionFilter.of(null, null, null, null, null, null, "gw_curr").where();
+        SqlWhere where = TransactionFilter.of(null, null, null, null, null, null, "gw_curr", null).where();
         assertThat(where.params().getValue("q")).isEqualTo("%gw\\_curr%");
     }
 

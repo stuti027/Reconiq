@@ -45,6 +45,7 @@ services:
       PHASE2_URL: http://normalization-service:8090
       PHASE4_URL: http://reconiq-ai-service:8000
       PHASE5_URL: http://resolution-service:8085
+      PHASE6_URL: http://anomaly-service:8001
       PHASE8_URL: http://governance-service:8092
     depends_on:
       postgres:

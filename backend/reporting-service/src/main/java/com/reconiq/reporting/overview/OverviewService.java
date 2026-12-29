@@ -1,12 +1,9 @@
 package com.reconiq.reporting.overview;
 
 import static com.reconiq.reporting.common.UnavailableReason.NO_DATA_YET;
-import static com.reconiq.reporting.common.UnavailableReason.PHASE3_RESULTS_NOT_STORED;
 import static com.reconiq.reporting.common.UnavailableReason.PHASE5_NOT_PERSISTED;
 import static com.reconiq.reporting.common.UnavailableReason.SOURCE_NOT_READY;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -17,16 +14,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.reconiq.reporting.common.Available;
+import com.reconiq.reporting.common.Rates;
 import com.reconiq.reporting.common.SourceTables;
 import com.reconiq.reporting.ingestion.IngestionSource;
+import com.reconiq.reporting.matching.MatchingService;
 
 /**
  * Builds Page 1's overview and funnel. A value whose source table doesn't exist yet is SOURCE_NOT_READY.
  *
- * Switch-on notes (parts 7.6.1 / 7.6.2):
- * - matchRate and the MATCHED stage: when Phase 3 stores its results (proposed table: specification Appendix A),
- *   compute them from the "latest result per event" view.
- * - closedCases and the CLOSED stage: when Phase 5 stores its cases in Postgres, count the CLOSED ones.
+ * closedCases and the CLOSED stage are not connected to Phase 5 yet (part 7.6.2).
  */
 @Service
 public class OverviewService {
@@ -34,18 +30,22 @@ public class OverviewService {
     private final OverviewRepository repository;
     private final IngestionSource ingestion;
     private final SourceTables tables;
+    private final MatchingService matching;
     private final Clock clock;
 
     /** Used by Spring. The second constructor (fixed clock) is for tests; with two, Spring must be told which. */
     @Autowired
-    public OverviewService(OverviewRepository repository, IngestionSource ingestion, SourceTables tables) {
-        this(repository, ingestion, tables, Clock.systemUTC());
+    public OverviewService(OverviewRepository repository, IngestionSource ingestion, SourceTables tables,
+            MatchingService matching) {
+        this(repository, ingestion, tables, matching, Clock.systemUTC());
     }
 
-    OverviewService(OverviewRepository repository, IngestionSource ingestion, SourceTables tables, Clock clock) {
+    OverviewService(OverviewRepository repository, IngestionSource ingestion, SourceTables tables,
+            MatchingService matching, Clock clock) {
         this.repository = repository;
         this.ingestion = ingestion;
         this.tables = tables;
+        this.matching = matching;
         this.clock = clock;
     }
 
@@ -61,7 +61,7 @@ public class OverviewService {
             OverviewRepository.ResultTotals totals = repository.resultTotals();
             rate = totals.total() == 0
                     ? Available.unavailable(NO_DATA_YET)
-                    : Available.of(ratio(totals.resolved(), totals.total()));
+                    : Available.of(Rates.ratio(totals.resolved(), totals.total()));
         }
 
         return new OverviewResponse(
@@ -77,7 +77,7 @@ public class OverviewService {
                 }),
                 when(cases, repository::countFailedLast24h),
                 when(canonical, repository::transactionsPerDay),
-                Available.unavailable(PHASE3_RESULTS_NOT_STORED),
+                canonical ? matching.matchRate(repository.countCanonical()) : Available.unavailable(SOURCE_NOT_READY),
                 Available.unavailable(PHASE5_NOT_PERSISTED),
                 Instant.now(clock).truncatedTo(ChronoUnit.SECONDS));
     }
@@ -90,16 +90,11 @@ public class OverviewService {
         return new FunnelResponse(List.of(
                 new FunnelResponse.Stage("INGESTED", "Ingested", when(raw, ingestion::countEvents)),
                 new FunnelResponse.Stage("NORMALIZED", "Canonical", when(canonical, repository::countCanonical)),
-                new FunnelResponse.Stage("MATCHED", "Matched / unmatched", Available.unavailable(PHASE3_RESULTS_NOT_STORED)),
+                new FunnelResponse.Stage("MATCHED", "Matched", matching.matchedTransactions()),
                 new FunnelResponse.Stage("INVESTIGATED", "Investigated", when(cases, repository::countCases)),
                 new FunnelResponse.Stage("RESOLVED", "Resolved by agent",
                         when(cases, () -> repository.resultTotals().resolved())),
                 new FunnelResponse.Stage("CLOSED", "Closed (Phase 5)", Available.unavailable(PHASE5_NOT_PERSISTED))));
-    }
-
-    /** Rate from 0 to 1, rounded to 4 decimals (contract 1.4). */
-    static double ratio(long part, long total) {
-        return BigDecimal.valueOf(part).divide(BigDecimal.valueOf(total), 4, RoundingMode.HALF_UP).doubleValue();
     }
 
     private static <T> Available<T> when(boolean sourceExists, Supplier<T> value) {

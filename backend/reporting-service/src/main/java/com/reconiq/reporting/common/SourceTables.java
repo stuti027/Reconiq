@@ -12,6 +12,8 @@ public class SourceTables {
 
     public static final String RAW_EVENTS = "ingestion.raw_transaction_events";
     public static final String CANONICAL = "normalization.canonical_transactions";
+    public static final String MATCH_RESULTS = "reconciliation.match_results";
+    public static final String ANOMALY_RESULTS = "anomaly_detection.anomaly_results";
     public static final String CASES = "investigation.cases";
     public static final String PAST_CASES = "investigation.past_cases";
 
@@ -21,9 +23,19 @@ public class SourceTables {
         this.jdbc = jdbc;
     }
 
-    /** to_regclass returns null for a table that doesn't exist (or that this role can't see). */
+    /**
+     * True when the table exists and this role may read it. Asked through the catalog because to_regclass fails with
+     * "permission denied" on a schema the role has no access to, which happens when a phase is added to a database
+     * that was set up before reporting-readonly.sql covered its schema.
+     */
     public boolean exists(String qualifiedName) {
-        Boolean exists = jdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class, qualifiedName);
-        return Boolean.TRUE.equals(exists);
+        String[] name = qualifiedName.split("\\.", 2);
+        Boolean readable = jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_class t JOIN pg_namespace s ON s.oid = t.relnamespace
+                    WHERE s.nspname = ? AND t.relname = ?
+                      AND has_schema_privilege(s.oid, 'USAGE') AND has_table_privilege(t.oid, 'SELECT'))
+                """, Boolean.class, name[0], name[1]);
+        return Boolean.TRUE.equals(readable);
     }
 }
