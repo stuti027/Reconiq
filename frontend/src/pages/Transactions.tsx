@@ -7,19 +7,21 @@ import { Bar, Doughnut } from "react-chartjs-2";
 import { ChartCard } from "../components/ChartCard";
 import { EmptyState } from "../components/EmptyState";
 import { SidePanel } from "../components/SidePanel";
-import { formatCount, formatIstDateTime, formatIstTime, formatMoney, formatSeconds, istDayEnd, istDayStart } from "../contract/display";
+import { formatCount, formatIstDateTime, formatIstTime, formatMoney, formatRate, formatSeconds, istDayEnd, istDayStart } from "../contract/display";
 import { reasonText } from "../contract/reasons";
 import {
+  fetchMatchSummary,
   fetchTransactionDetail,
   fetchTransactions,
   fetchTransactionStats,
   NO_FILTERS,
+  type MatchSummary,
   type TransactionDetail,
   type TransactionFilters,
   type TransactionRow,
   type TransactionStats,
 } from "../contract/transactions";
-import { isUnavailable, type PageResult } from "../contract/types";
+import { isUnavailable, type Maybe, type PageResult } from "../contract/types";
 import { chartColors } from "../theme/colors";
 import "./Transactions.css";
 
@@ -37,6 +39,14 @@ const STATUS_COLOUR: Record<string, string> = {
 
 /** The text versions are darker than the chart ones, to stay readable at small sizes. */
 const STATUS_TONE: Record<string, string> = { COMPLETED: "success", FAILED: "danger", PENDING: "warning" };
+
+const MATCH: Record<string, { label: string; tone: "success" | "warning" | "danger" | "info"; colour: string }> = {
+  MATCHED: { label: "Matched", tone: "success", colour: chartColors.completed },
+  MATCHED_WITH_DIFFERENCE: { label: "Amount differs", tone: "warning", colour: chartColors.pending },
+  UNMATCHED: { label: "Unmatched", tone: "danger", colour: chartColors.failed },
+  DUPLICATE: { label: "Duplicate", tone: "info", colour: chartColors.unknown },
+};
+const matchLabel = (status: string) => MATCH[status]?.label ?? status;
 
 /** Wireframe 03 shows PAYMENT_GATEWAY as "GATEWAY". Display only; filters send the real value. */
 const sourceLabel = (source: string) => (source === "PAYMENT_GATEWAY" ? "GATEWAY" : source);
@@ -177,10 +187,15 @@ function FilterBar({
           ))}
         </select>
       </label>
-      <label title={reasonText("PHASE3_RESULTS_NOT_STORED")}>
-        Result
-        <select disabled value="">
+      <label>
+        Match result
+        <select value={filters.match} onChange={(e) => onChange({ ...filters, match: e.target.value })}>
           <option value="">All</option>
+          {Object.entries(MATCH).map(([status, m]) => (
+            <option key={status} value={status}>
+              {m.label}
+            </option>
+          ))}
         </select>
       </label>
       <label className="tx-search">
@@ -223,6 +238,43 @@ function StatusChart({ stats }: { stats: TransactionStats }) {
         {isUnavailable(latency)
           ? reasonText(latency.reason)
           : `median ${formatSeconds(latency.medianSeconds)}, max ${formatSeconds(latency.maxSeconds)}`}
+      </p>
+    </>
+  );
+}
+
+/** All transactions, whatever the filters say: the match rate is only meaningful over all of them. */
+function MatchChart({ summary }: { summary: Maybe<MatchSummary> }) {
+  if (isUnavailable(summary) || isUnavailable(summary.matchRate)) {
+    const reason = isUnavailable(summary) ? summary.reason : isUnavailable(summary.matchRate) ? summary.matchRate.reason : "";
+    return (
+      <div className="tx-missing">
+        <strong>{NOT_AVAILABLE}</strong>
+        <span>{reasonText(reason)}</span>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="tx-doughnut">
+        <Doughnut
+          data={{
+            labels: summary.byStatus.map((s) => matchLabel(s.key)),
+            datasets: [
+              {
+                data: summary.byStatus.map((s) => s.count),
+                backgroundColor: summary.byStatus.map((s) => MATCH[s.key]?.colour ?? chartColors.unknown),
+                borderWidth: 2,
+              },
+            ],
+          }}
+          options={{ responsive: true, maintainAspectRatio: false, cutout: "80%", plugins: { legend: { position: "bottom", labels: { boxWidth: 10, boxHeight: 10 } } } }}
+        />
+        <span className="tx-doughnut-total">{formatCount(summary.withResult)}</span>
+      </div>
+      <p className="tx-note">
+        Match rate {formatRate(summary.matchRate)} of all {formatCount(summary.transactions)} transactions.{" "}
+        {formatCount(summary.transactions - summary.withResult)} have no result yet.
       </p>
     </>
   );
@@ -355,8 +407,25 @@ function DetailPanel({ eventId, onClose }: { eventId: string; onClose: () => voi
             <h3>Match results</h3>
             {isUnavailable(d.matchResults) ? (
               <EmptyState title={NOT_AVAILABLE} message={reasonText(d.matchResults.reason)} />
+            ) : d.matchResults.length === 0 ? (
+              <p className="tx-muted">Phase 3 has no result for this transaction yet.</p>
             ) : (
-              <pre className="tx-json">{JSON.stringify(d.matchResults, null, 2)}</pre>
+              d.matchResults.map((m, i) => (
+                <table className="tx-kv" key={i}>
+                  <tbody>
+                    <tr>
+                      <th>{matchLabel(m.status)}</th>
+                      <td>
+                        {m.strategy}, {formatIstDateTime(m.matchedAt)} IST
+                      </td>
+                    </tr>
+                    <tr>
+                      <th>Matched against</th>
+                      <td>{(eventId === m.gatewayEventId ? m.bankEventId : m.gatewayEventId) ?? "Nothing"}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              ))
             )}
           </section>
         </div>
@@ -414,8 +483,12 @@ function TransactionsTable({
                 <td>
                   <StatusLabel status={row.canonicalStatus} />
                 </td>
-                <td className="tx-muted" title={reasonText("PHASE3_RESULTS_NOT_STORED")}>
-                  -
+                <td>
+                  {row.matchStatus ? (
+                    <span className={`status-text status-${MATCH[row.matchStatus]?.tone ?? "info"}`}>{matchLabel(row.matchStatus)}</span>
+                  ) : (
+                    <span className="tx-muted">-</span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -448,6 +521,7 @@ export default function Transactions() {
 
   const sortParam = `${sort.column},${sort.ascending ? "asc" : "desc"}`;
   const facets = useLoad(() => fetchTransactionStats(NO_FILTERS), [tick]);
+  const matches = useLoad(fetchMatchSummary, [tick]);
   const stats = useLoad(() => fetchTransactionStats(filters), [filters, tick]);
   const rows = useLoad(
     () => fetchTransactions(filters, page, PAGE_SIZE, sortParam).finally(() => setLoadedAt(new Date().toISOString())),
@@ -484,11 +558,8 @@ export default function Transactions() {
       <div className="tx-cards">
         <ChartCard title="Canonical status">{s ? <StatusChart stats={s} /> : <p className="tx-muted">{stats.error ?? "Loading..."}</p>}</ChartCard>
         <ChartCard title="Events by source">{s ? <SourceChart stats={s} /> : <p className="tx-muted">{stats.error ?? "Loading..."}</p>}</ChartCard>
-        <ChartCard title="Match results" subtitle="Latest per transaction">
-          <div className="tx-missing">
-            <strong>{NOT_AVAILABLE}</strong>
-            <span>{reasonText("PHASE3_RESULTS_NOT_STORED")}</span>
-          </div>
+        <ChartCard title="Match results" subtitle="Latest per transaction, filters not applied">
+          {matches.data ? <MatchChart summary={matches.data} /> : <p className="tx-muted">{matches.error ?? "Loading..."}</p>}
         </ChartCard>
         <ChartCard title="Amount by currency" subtitle="Never added across currencies">
           {s ? <CurrencyTable stats={s} /> : <p className="tx-muted">{stats.error ?? "Loading..."}</p>}

@@ -33,7 +33,7 @@ export interface FunnelResponse {
   stages: FunnelStage[];
 }
 
-export type HealthStatus = "UP" | "DEGRADED" | "DOWN" | "UNKNOWN" | "NOT_BUILT";
+export type HealthStatus = "UP" | "DEGRADED" | "DOWN" | "UNKNOWN";
 
 export interface ServiceHealth {
   phase: number;

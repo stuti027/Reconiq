@@ -61,14 +61,13 @@ const SERVICE_LABEL: Record<number, string> = {
   5: "Resolution",
   6: "Anomaly",
 };
-const SERVICE_ORDER = [2, 4, 5, 1, 3, 6];
+const SERVICE_ORDER = [2, 4, 5, 6, 1, 3];
 
 const HEALTH_LOOK: Record<HealthStatus, { status: "success" | "warning" | "danger" | "info"; dot: string }> = {
   UP: { status: "success", dot: "ov-dot-up" },
   DEGRADED: { status: "warning", dot: "ov-dot-degraded" },
   DOWN: { status: "danger", dot: "ov-dot-down" },
   UNKNOWN: { status: "info", dot: "ov-dot-unknown" },
-  NOT_BUILT: { status: "info", dot: "ov-dot-unknown" },
 };
 
 /** A number tile value, or "Not available yet" with the reason underneath. */
@@ -123,7 +122,6 @@ function Funnel({ stages, canOpen }: { stages: FunnelStage[]; canOpen: (path: st
 /** Right-hand text of a health row: the status, or what a fixed row means. */
 function healthLabel(s: ServiceHealth): string {
   if (s.status === "UNKNOWN" && s.reason === "NO_HEALTH_ENDPOINT") return "No health endpoint";
-  if (s.status === "NOT_BUILT") return "Not built";
   return s.status.charAt(0) + s.status.slice(1).toLowerCase();
 }
 
@@ -337,8 +335,8 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
           />
           <KpiTile
             title="Match rate"
-            value={isUnavailable(o.matchRate) ? (o.matchRate.reason === "PHASE3_RESULTS_NOT_STORED" ? "Pending" : NOT_AVAILABLE) : formatRate(o.matchRate)}
-            subtitle={isUnavailable(o.matchRate) ? reasonText(o.matchRate.reason) : "Phase 3"}
+            value={isUnavailable(o.matchRate) ? NOT_AVAILABLE : formatRate(o.matchRate)}
+            subtitle={isUnavailable(o.matchRate) ? reasonText(o.matchRate.reason) : "Of all canonical rows"}
           />
           <KpiTile
             title="Cases investigated"
