@@ -48,6 +48,9 @@ class AuditVerifyApiTest {
     private AuditRecordRepository auditRecordRepository;
 
     @Autowired
+    private AuditChainHeadRepository chainHeadRepository;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -56,6 +59,7 @@ class AuditVerifyApiTest {
     @BeforeEach
     void clear() {
         auditRecordRepository.deleteAll();
+        chainHeadRepository.deleteAll();
     }
 
     @Test

@@ -11,6 +11,7 @@ public record AuditRecordResponse(
         Instant occurredAt,
         String eventType,
         String actor,
+        String actorRoles,
         String action,
         String source,
         String details) {
@@ -21,6 +22,7 @@ public record AuditRecordResponse(
                 record.getOccurredAt(),
                 record.getEventType(),
                 record.getActor(),
+                record.getActorRoles(),
                 record.getAction(),
                 record.getSource(),
                 record.getDetails());

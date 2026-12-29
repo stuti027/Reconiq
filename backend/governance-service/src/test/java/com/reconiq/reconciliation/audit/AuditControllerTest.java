@@ -60,7 +60,7 @@ class AuditControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.actor").value("asha"));
 
-        verify(auditService).recordSystemEvent("asha", "APPROVE", "reporting-service", "caseId=int-001");
+        verify(auditService).recordSystemEvent("asha", "REVIEWER", "APPROVE", "reporting-service", "caseId=int-001");
     }
 
     @Test
@@ -76,7 +76,7 @@ class AuditControllerTest {
                                 """))
                 .andExpect(status().isOk());
 
-        verify(auditService).recordSystemEvent("asha", "APPROVE", "reporting-service", "caseId=int-001");
+        verify(auditService).recordSystemEvent("asha", "REVIEWER", "APPROVE", "reporting-service", "caseId=int-001");
         verifyNoMoreInteractions(auditService);
     }
 
@@ -102,7 +102,7 @@ class AuditControllerTest {
         saved.setOccurredAt(Instant.parse("2026-09-06T10:00:00Z"));
         saved.setEventType("SYSTEM");
         saved.setActor(actor);
-        when(auditService.recordSystemEvent(any(), any(), any(), any())).thenReturn(saved);
+        when(auditService.recordSystemEvent(any(), any(), any(), any(), any())).thenReturn(saved);
     }
 
     private static RequestPostProcessor caller(String username, String role) {

@@ -2,6 +2,16 @@
 
 Authentication, authorization, and audit for ReconIQ. Port **8092**.
 
+## Submitting audit events
+
+`POST /api/audit/system-events` with `{"action", "source", "details"}`.
+
+REVIEWER only, because the events record review actions. Other roles, including ADMIN and VIEWER, receive **403**. Unauthenticated callers receive **401**.
+
+The actor and roles are taken from the verified token (`preferred_username`, or the token subject when it is absent). An `actor` or role in the request body is ignored.
+
+`action`, `source`, and `details` still come from the caller. A reviewer who calls this endpoint directly can therefore record an action that did not happen, but only under their own name.
+
 ## Audit read API (Phase 8.5)
 
 `GET /api/admin/audit`
@@ -38,6 +48,7 @@ Filtering and pagination run in the database. The service does not load the full
       "occurredAt": "2026-09-05T12:00:00Z",
       "eventType": "SYSTEM",
       "actor": null,
+      "actorRoles": null,
       "action": "AUTO_RESOLVE",
       "source": "reporting-service",
       "details": "caseId=int-001"
@@ -47,6 +58,7 @@ Filtering and pagination run in the database. The service does not load the full
       "occurredAt": "2026-09-04T11:00:00Z",
       "eventType": "USER",
       "actor": "asha",
+      "actorRoles": null,
       "action": "REJECT",
       "source": null,
       "details": "case-2"
@@ -78,7 +90,8 @@ Filtering and pagination run in the database. The service does not load the full
 | `id` | integer | yes | no | Audit record id. |
 | `occurredAt` | string | yes | no | ISO-8601 UTC instant with `Z`. |
 | `eventType` | string | yes | no | `USER` or `SYSTEM`. |
-| `actor` | string | yes | yes | Username for user actions. `null` for system events. |
+| `actor` | string | yes | yes | Username of the signed-in user. `null` for events without a user. |
+| `actorRoles` | string | yes | yes | Roles in that user's token, comma separated. `null` when not recorded. |
 | `action` | string | yes | no | Action name, for example `APPROVE`, `REJECT`, `LOGIN`, `MATCH_FAILED`. |
 | `source` | string | yes | yes | Origin of a system event. `null` for user actions. |
 | `details` | string | yes | yes | Optional event details. |
@@ -104,7 +117,17 @@ An empty match returns:
 
 ADMIN only. REVIEWER and other authenticated roles receive **403**. Unauthenticated callers receive **401**.
 
-The endpoint recomputes each record hash with `AuditRecordHasher` and verifies the stored signature with `AuditRecordSigner`. Records are checked in ascending `id` order. Verification does not change stored records.
+The endpoint recomputes each record hash and verifies its signature, then checks that the records still form the chain they were written in. Records are checked in ascending `id` order. Verification does not change stored records.
+
+### Hash chain
+
+Each record stores a `sequenceNumber` (from 1, without gaps) and the `previousHash` of the record before it. Both are part of its signed hash. The table `audit_chain_head` holds one signed row with the newest sequence number and hash, so deleting the newest records is detected as well.
+
+Records written before the chain existed keep their original hash. The first chained record links to a hash over all of them, so from then on deleting one of those is detected too.
+
+If the chain head is deleted or altered, new events are refused instead of starting a new chain, because that would hide the damage. Review actions still succeed; reporting-service logs that the audit write failed.
+
+**Limit:** somebody who can write to the database can restore an older copy of both tables, or empty both, and what remains is consistent in itself. To detect that, note `chainLength` and `chainHead` outside the database and compare them later: the length must never go down.
 
 Successful verification:
 
@@ -112,7 +135,10 @@ Successful verification:
 {
   "checked": 25,
   "passed": true,
-  "firstFailedId": null
+  "firstFailedId": null,
+  "problem": null,
+  "chainLength": 25,
+  "chainHead": "9f2c..."
 }
 ```
 
@@ -122,15 +148,21 @@ Failed verification:
 {
   "checked": 25,
   "passed": false,
-  "firstFailedId": 12
+  "firstFailedId": 12,
+  "problem": "RECORDS_MISSING",
+  "chainLength": 26,
+  "chainHead": "9f2c..."
 }
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
 | `checked` | integer | Number of records examined. |
-| `passed` | boolean | `true` only when every checked record passes both hash and signature verification. |
-| `firstFailedId` | integer or null | Id of the first failing record in ascending id order, or `null` when all pass. |
+| `passed` | boolean | `true` only when every record's hash, signature, and place in the chain are valid, and the chain head matches. |
+| `firstFailedId` | integer or null | Id of the first failing record in ascending id order. `null` when all pass, or when the fault is not at one record. |
+| `problem` | string or null | `RECORD_ALTERED`, `RECORDS_MISSING` (before `firstFailedId`, or the newest ones when it is `null`), `ORDER_CHANGED`, `LINK_BROKEN`, or `CHAIN_HEAD_INVALID`. |
+| `chainLength` | integer or null | Number of chained records according to the signed head. `null` before the first one. |
+| `chainHead` | string or null | Hash of the newest record. |
 
 ## Audit signing key
 

@@ -27,8 +27,10 @@ public class AuditController {
     public ResponseEntity<AuditRecord> recordSystemEvent(
             @RequestBody SystemEventRequest request,
             Authentication authentication) {
+        AuthenticatedActor actor = AuthenticatedActor.from(authentication);
         AuditRecord saved = auditService.recordSystemEvent(
-                AuthenticatedActor.from(authentication).name(),
+                actor.name(),
+                actor.roles(),
                 request.action,
                 request.source,
                 request.details);

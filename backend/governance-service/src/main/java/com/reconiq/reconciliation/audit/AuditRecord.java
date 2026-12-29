@@ -20,12 +20,47 @@ public class AuditRecord {
     private Instant occurredAt;
     private String eventType;
     private String actor;
+
+    /** Roles in the caller's verified token, for example "REVIEWER". Null when no user was involved. */
+    private String actorRoles;
     private String action;
     private String source;
     private String details;
     private String recordHash;
     @Column(length = 512)
     private String recordSignature;
+
+    /** Position in the hash chain, from 1 without gaps. Null for records written before the chain existed. */
+    @Column(unique = true)
+    private Long sequenceNumber;
+
+    /** recordHash of the record before this one. */
+    @Column(length = 64)
+    private String previousHash;
+
+    public String getActorRoles() {
+        return actorRoles;
+    }
+
+    public void setActorRoles(String actorRoles) {
+        this.actorRoles = actorRoles;
+    }
+
+    public Long getSequenceNumber() {
+        return sequenceNumber;
+    }
+
+    public void setSequenceNumber(Long sequenceNumber) {
+        this.sequenceNumber = sequenceNumber;
+    }
+
+    public String getPreviousHash() {
+        return previousHash;
+    }
+
+    public void setPreviousHash(String previousHash) {
+        this.previousHash = previousHash;
+    }
 
     public Long getId() {
         return id;

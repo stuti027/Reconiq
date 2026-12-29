@@ -42,9 +42,13 @@ class AuditReadApiTest {
     @Autowired
     private AuditRecordRepository auditRecordRepository;
 
+    @Autowired
+    private AuditChainHeadRepository chainHeadRepository;
+
     @BeforeEach
     void seed() {
         auditRecordRepository.deleteAll();
+        chainHeadRepository.deleteAll();
         save(Instant.parse("2026-09-01T08:00:00Z"), "USER", "asha", "LOGIN", null, null, "hash-old", "sig-old");
         save(Instant.parse("2026-09-02T09:00:00Z"), "SYSTEM", null, "MATCH_FAILED", "PHASE_3", "transaction TXN00006", "hash-sys", "sig-sys");
         save(Instant.parse("2026-09-03T10:00:00Z"), "USER", "ravi", "APPROVE", null, "case-1", "hash-approve", "sig-approve");

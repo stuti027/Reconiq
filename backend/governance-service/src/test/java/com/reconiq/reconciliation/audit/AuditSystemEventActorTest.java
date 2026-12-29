@@ -43,6 +43,9 @@ class AuditSystemEventActorTest {
     private AuditRecordRepository auditRecordRepository;
 
     @Autowired
+    private AuditChainHeadRepository chainHeadRepository;
+
+    @Autowired
     private AuditService auditService;
 
     @Autowired
@@ -51,6 +54,7 @@ class AuditSystemEventActorTest {
     @BeforeEach
     void clear() {
         auditRecordRepository.deleteAll();
+        chainHeadRepository.deleteAll();
     }
 
     @Test
@@ -72,6 +76,7 @@ class AuditSystemEventActorTest {
         AuditRecord stored = auditRecordRepository.findAll().get(0);
         assertEquals("SYSTEM", stored.getEventType());
         assertEquals("asha", stored.getActor());
+        assertEquals("REVIEWER", stored.getActorRoles());
         assertEquals("APPROVE", stored.getAction());
         assertEquals("reporting-service", stored.getSource());
         assertEquals("caseId=int-001; reviewer=asha", stored.getDetails());

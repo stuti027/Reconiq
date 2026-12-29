@@ -55,6 +55,9 @@ class AuditIntegrityCorrectnessTest {
     private AuditRecordRepository auditRecordRepository;
 
     @Autowired
+    private AuditChainHeadRepository chainHeadRepository;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -63,6 +66,7 @@ class AuditIntegrityCorrectnessTest {
     @BeforeEach
     void clear() {
         auditRecordRepository.deleteAll();
+        chainHeadRepository.deleteAll();
     }
 
     @Test
