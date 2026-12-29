@@ -410,7 +410,6 @@ public class PendingReconciliationFinalizer {
         return result != null
                 && ("MATCHED".equals(result.getStatus())
                 || "MATCHED_WITH_DIFFERENCE".equals(
-                        result.getStatus())
-                || "DUPLICATE".equals(result.getStatus()));
+                        result.getStatus()));
     }
 }

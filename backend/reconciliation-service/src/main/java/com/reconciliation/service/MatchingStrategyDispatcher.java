@@ -40,11 +40,18 @@ public class MatchingStrategyDispatcher {
                 sameTransaction || sameReference
                         || sameReferenceKey || sameSettlement;
 
+        String gatewayStatus = normalizedStatus(
+            gateway.getCanonicalStatus());
+
+        String bankStatus = normalizedStatus(
+            bank.getCanonicalStatus());
+
         if (sameBusinessIdentity
-                && gateway.getCanonicalStatus() != null
-                && bank.getCanonicalStatus() != null
-                && !gateway.getCanonicalStatus().equals(
-                        bank.getCanonicalStatus())) {
+                && gatewayStatus != null
+                && bankStatus != null
+                && !gatewayStatus.equals("UNKNOWN")
+                && !bankStatus.equals("UNKNOWN")
+                && !gatewayStatus.equals(bankStatus)) {
 
             return unmatched(
                     gateway,
@@ -385,5 +392,12 @@ public class MatchingStrategyDispatcher {
                 && ("MATCHED".equals(result.getStatus())
                 || "MATCHED_WITH_DIFFERENCE".equals(
                         result.getStatus()));
+    }
+    private String normalizedStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+
+        return status.trim().toUpperCase();
     }
 }

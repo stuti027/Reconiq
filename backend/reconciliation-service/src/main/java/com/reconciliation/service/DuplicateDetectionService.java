@@ -1,3 +1,4 @@
+
 package com.reconciliation.service;
 
 import com.reconciliation.model.MatchingResult;
@@ -5,7 +6,9 @@ import com.reconciliation.model.MatchingResult;
 public class DuplicateDetectionService {
 
     /*
-     * Backward-compatible method for existing callers.
+     * Backward-compatible duplicate detection.
+     * A matching transaction ID or reference ID
+     * is considered a duplicate.
      */
     public MatchingResult checkDuplicate(
             String transactionId,
@@ -13,19 +16,27 @@ public class DuplicateDetectionService {
             String existingTransactionId,
             String existingReferenceId) {
 
-        return checkDuplicate(
+        boolean transactionIdMatches =
+                hasText(transactionId)
+                && transactionId.equals(existingTransactionId);
+
+        boolean referenceIdMatches =
+                hasText(referenceId)
+                && referenceId.equals(existingReferenceId);
+
+        return buildResult(
                 transactionId,
-                referenceId,
-                null,
                 existingTransactionId,
-                existingReferenceId,
-                null
+                transactionIdMatches,
+                referenceIdMatches,
+                false
         );
     }
 
     /*
-     * Duplicate detection using transaction ID,
-     * reference ID, and normalized reference key.
+     * Split-aware duplicate detection.
+     * Different explicit references allow separate
+     * components to share a transaction ID.
      */
     public MatchingResult checkDuplicate(
             String transactionId,
@@ -36,62 +47,117 @@ public class DuplicateDetectionService {
             String existingReferenceKey) {
 
         boolean transactionIdMatches =
-                transactionId != null &&
-                transactionId.equals(existingTransactionId);
+                hasText(transactionId)
+                && transactionId.equals(existingTransactionId);
 
         boolean referenceIdMatches =
-                referenceId != null &&
-                referenceId.equals(existingReferenceId);
+                hasText(referenceId)
+                && referenceId.equals(existingReferenceId);
 
         boolean referenceKeyMatches =
-                referenceKey != null &&
-                referenceKey.equals(existingReferenceKey);
+                hasText(referenceKey)
+                && referenceKey.equals(existingReferenceKey);
 
-        if (transactionIdMatches ||
-                referenceIdMatches ||
-                referenceKeyMatches) {
+        boolean distinctReferences =
+                hasText(referenceId)
+                && hasText(existingReferenceId)
+                && !referenceId.equals(existingReferenceId);
 
-            StringBuilder details = new StringBuilder();
+        boolean distinctReferenceKeys =
+                hasText(referenceKey)
+                && hasText(existingReferenceKey)
+                && !referenceKey.equals(existingReferenceKey);
 
-            if (transactionIdMatches) {
-                details.append("Duplicate transaction ID");
-            }
+        boolean duplicate =
+                referenceIdMatches
+                || referenceKeyMatches
+                || (transactionIdMatches
+                    && !distinctReferences
+                    && !distinctReferenceKeys);
 
-            if (referenceIdMatches) {
-                if (details.length() > 0) {
-                    details.append("; ");
-                }
+        return buildResult(
+                transactionId,
+                existingTransactionId,
+                duplicate,
+                referenceIdMatches,
+                referenceKeyMatches,
+                transactionIdMatches
+        );
+    }
 
-                details.append("Duplicate reference ID");
-            }
+    private MatchingResult buildResult(
+            String transactionId,
+            String existingTransactionId,
+            boolean transactionIdMatches,
+            boolean referenceIdMatches,
+            boolean referenceKeyMatches) {
 
-            if (referenceKeyMatches) {
-                if (details.length() > 0) {
-                    details.append("; ");
-                }
+        boolean duplicate =
+                transactionIdMatches || referenceIdMatches
+                || referenceKeyMatches;
 
-                details.append("Duplicate reference key");
-            }
+        return buildResult(
+                transactionId,
+                existingTransactionId,
+                duplicate,
+                referenceIdMatches,
+                referenceKeyMatches,
+                transactionIdMatches
+        );
+    }
 
+    private MatchingResult buildResult(
+            String transactionId,
+            String existingTransactionId,
+            boolean duplicate,
+            boolean referenceIdMatches,
+            boolean referenceKeyMatches,
+            boolean transactionIdMatches) {
+
+        if (!duplicate) {
             return new MatchingResult(
-                    "DUPLICATE",
+                    "UNMATCHED",
                     transactionId,
                     existingTransactionId,
                     "DUPLICATE",
                     0.0,
                     0,
-                    details.toString()
+                    "No duplicate detected"
             );
         }
 
+        StringBuilder details = new StringBuilder();
+
+        if (transactionIdMatches) {
+            details.append("Duplicate transaction ID");
+        }
+
+        if (referenceIdMatches) {
+            if (!details.isEmpty()) {
+                details.append("; ");
+            }
+            details.append("Duplicate reference ID");
+        }
+
+        if (referenceKeyMatches) {
+            if (!details.isEmpty()) {
+                details.append("; ");
+            }
+            details.append("Duplicate reference key");
+        }
+
         return new MatchingResult(
-                "UNMATCHED",
+                "DUPLICATE",
                 transactionId,
                 existingTransactionId,
                 "DUPLICATE",
                 0.0,
                 0,
-                "No duplicate detected"
+                details.toString()
         );
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 }
