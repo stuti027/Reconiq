@@ -1,3 +1,4 @@
+
 package com.reconciliation.service;
 
 import com.reconciliation.model.CanonicalTransactionRecord;
@@ -10,9 +11,7 @@ import java.util.List;
 public class ReconciliationProcessor {
 
     private final MatchingCandidateService candidateService;
-
     private final MatchingStrategyDispatcher strategyDispatcher;
-
     private final ReconciliationMatchingEngine matchingEngine;
 
     public ReconciliationProcessor() {
@@ -31,61 +30,25 @@ public class ReconciliationProcessor {
             return results;
         }
 
-        // Kafka may redeliver a record. Do not create another result for an
-        // event that PostgreSQL already records as successfully reconciled.
         if (state.isReconciled(transaction.getEventId())) {
             return results;
         }
 
-        /*
-         * Step 1:
-         * Check for duplicates within the SAME source.
-         */
-        MatchingResult duplicateResult =
-                findDuplicate(transaction, state);
+        MatchingResult duplicateResult = findDuplicate(transaction, state);
 
         if (duplicateResult != null) {
             results.add(duplicateResult);
-
-            state.markReconciled(
-                    transaction.getEventId()
-            );
-
+            state.markReconciled(transaction.getEventId());
             return results;
         }
 
-        /*
-         * Step 2:
-         * Find possible transactions from the opposite source.
-         */
         List<CanonicalTransactionRecord> candidates =
-                candidateService.findCandidates(
-                        transaction,
-                        state
-                );
+                candidateService.findCandidates(transaction, state);
 
-        /*
-         * Step 3:
-         * Try grouped settlement matching first.
-         *
-         * This handles:
-         * - 1:N
-         * - N:1
-         *
-         * Only a successful grouped match should stop processing.
-         * An unsuccessful grouped attempt must fall back to pairwise
-         * matching because an individual candidate may still match.
-         */
         MatchingResult groupedResult =
-                processGroupedMatch(
-                        transaction,
-                        candidates,
-                        state
-                );
+                processGroupedMatch(transaction, candidates, state);
 
-        if (groupedResult != null &&
-                isSuccessful(groupedResult)) {
-
+        if (groupedResult != null && isSuccessful(groupedResult)) {
             results.add(groupedResult);
 
             markReconciled(
@@ -98,53 +61,28 @@ public class ReconciliationProcessor {
             return results;
         }
 
-        /*
-         * Step 4:
-         * Fall back to pairwise strategies.
-         */
         for (CanonicalTransactionRecord candidate : candidates) {
 
             CanonicalTransactionRecord gateway;
-
             CanonicalTransactionRecord bank;
 
-            if ("PAYMENT_GATEWAY".equals(
-                    transaction.getSource())) {
-
+            if ("PAYMENT_GATEWAY".equals(transaction.getSource())) {
                 gateway = transaction;
                 bank = candidate;
-
             } else {
-
                 gateway = candidate;
                 bank = transaction;
             }
 
             MatchingResult result =
-                    strategyDispatcher.match(
-                            gateway,
-                            bank
-                    );
+                    strategyDispatcher.match(gateway, bank);
 
             if (result != null) {
-
                 results.add(result);
 
                 if (isSuccessful(result)) {
-
-                    state.markReconciled(
-                            gateway.getEventId()
-                    );
-
-                    state.markReconciled(
-                            bank.getEventId()
-                    );
-
-                    /*
-                     * Once a successful pair is found, there is
-                     * no reason to attempt additional candidates
-                     * for this transaction.
-                     */
+                    state.markReconciled(gateway.getEventId());
+                    state.markReconciled(bank.getEventId());
                     break;
                 }
             }
@@ -152,8 +90,7 @@ public class ReconciliationProcessor {
 
         if (results.isEmpty()) {
 
-            String transactionId =
-                    transaction.getTransactionId();
+            String transactionId = transaction.getTransactionId();
 
             String gatewayTransactionId =
                     "PAYMENT_GATEWAY".equals(transaction.getSource())
@@ -185,50 +122,32 @@ public class ReconciliationProcessor {
 
         List<CanonicalTransactionRecord> existingTransactions;
 
-        if ("PAYMENT_GATEWAY".equals(
-                transaction.getSource())) {
-
-            existingTransactions =
-                    state.getGatewayTransactions();
-
-        } else if ("BANK".equals(
-                transaction.getSource())) {
-
-            existingTransactions =
-                    state.getBankTransactions();
-
+        if ("PAYMENT_GATEWAY".equals(transaction.getSource())) {
+            existingTransactions = state.getGatewayTransactions();
+        } else if ("BANK".equals(transaction.getSource())) {
+            existingTransactions = state.getBankTransactions();
         } else {
-
             return null;
         }
 
-        for (CanonicalTransactionRecord existing :
-                existingTransactions) {
+        for (CanonicalTransactionRecord existing : existingTransactions) {
 
-            /*
-             * Do not compare an event with itself.
-             */
             if (existing.getEventId() != null &&
-                    existing.getEventId().equals(
-                            transaction.getEventId())) {
-
+                    existing.getEventId().equals(transaction.getEventId())) {
                 continue;
             }
 
-            MatchingResult result =
-                    matchingEngine.duplicateCheck(
-                            transaction.getTransactionId(),
-                            transaction.getReferenceId(),
-                            transaction.getReferenceKey(),
-                            existing.getTransactionId(),
-                            existing.getReferenceId(),
-                            existing.getReferenceKey()
-                    );
+            MatchingResult result = matchingEngine.duplicateCheck(
+                    transaction.getTransactionId(),
+                    transaction.getReferenceId(),
+                    transaction.getReferenceKey(),
+                    existing.getTransactionId(),
+                    existing.getReferenceId(),
+                    existing.getReferenceKey()
+            );
 
             if (result != null &&
-                    "DUPLICATE".equals(
-                            result.getStatus())) {
-
+                    "DUPLICATE".equals(result.getStatus())) {
                 return result;
             }
         }
@@ -243,39 +162,26 @@ public class ReconciliationProcessor {
 
         if (transaction == null ||
                 candidates == null ||
-                candidates.size() < 2) {
-
+                candidates.size() < 2 ||
+                !hasSettlementId(transaction)) {
             return null;
         }
 
-        if (!hasSettlementId(transaction)) {
-            return null;
-        }
-
-        List<CanonicalTransactionRecord>
-                settlementCandidates =
+        List<CanonicalTransactionRecord> settlementCandidates =
                 new ArrayList<>();
 
-        for (CanonicalTransactionRecord candidate :
-                candidates) {
+        for (CanonicalTransactionRecord candidate : candidates) {
 
-            if (candidate == null) {
-                continue;
-            }
-
-            if (!hasSettlementId(candidate)) {
+            if (candidate == null || !hasSettlementId(candidate)) {
                 continue;
             }
 
             if (!transaction.getSettlementId().equals(
                     candidate.getSettlementId())) {
-
                 continue;
             }
 
-            if (state.isReconciled(
-                    candidate.getEventId())) {
-
+            if (state.isReconciled(candidate.getEventId())) {
                 continue;
             }
 
@@ -286,49 +192,27 @@ public class ReconciliationProcessor {
             return null;
         }
 
-        /*
-         * One gateway -> multiple bank transactions.
-         */
-        if ("PAYMENT_GATEWAY".equals(
-                transaction.getSource())) {
+        if ("PAYMENT_GATEWAY".equals(transaction.getSource())) {
 
             if (transaction.getAmount() == null ||
-                    transaction.getCurrency() == null ||
-                    transaction.getReferenceId() == null) {
-
+                    transaction.getCurrency() == null) {
                 return null;
             }
 
-            List<String> bankTransactionIds =
-                    new ArrayList<>();
+            List<String> bankTransactionIds = new ArrayList<>();
+            List<String> bankReferenceIds = new ArrayList<>();
+            List<Double> bankAmounts = new ArrayList<>();
 
-            List<String> bankReferenceIds =
-                    new ArrayList<>();
-
-            List<Double> bankAmounts =
-                    new ArrayList<>();
-
-            for (CanonicalTransactionRecord bank :
-                    settlementCandidates) {
+            for (CanonicalTransactionRecord bank : settlementCandidates) {
 
                 if (bank.getAmount() == null ||
-                        bank.getReferenceId() == null ||
                         bank.getCurrency() == null) {
-
                     return null;
                 }
 
-                bankTransactionIds.add(
-                        bank.getTransactionId()
-                );
-
-                bankReferenceIds.add(
-                        bank.getReferenceId()
-                );
-
-                bankAmounts.add(
-                        bank.getAmount().doubleValue()
-                );
+                bankTransactionIds.add(bank.getTransactionId());
+                bankReferenceIds.add(bank.getReferenceId());
+                bankAmounts.add(bank.getAmount().doubleValue());
             }
 
             return matchingEngine.oneToManyMatch(
@@ -339,67 +223,44 @@ public class ReconciliationProcessor {
                     bankTransactionIds,
                     bankReferenceIds,
                     bankAmounts,
-                    settlementCandidates
-                            .get(0)
-                            .getCurrency()
+                    settlementCandidates.get(0).getCurrency(),
+                    true
             );
         }
 
-        /*
-         * Multiple gateway transactions -> one bank transaction.
-         */
         if ("BANK".equals(transaction.getSource())) {
 
             if (transaction.getAmount() == null ||
-                    transaction.getCurrency() == null ||
-                    transaction.getReferenceId() == null) {
-
+                    transaction.getCurrency() == null) {
                 return null;
             }
 
-            List<String> gatewayTransactionIds =
-                    new ArrayList<>();
+            List<String> gatewayTransactionIds = new ArrayList<>();
+            List<String> gatewayReferenceIds = new ArrayList<>();
+            List<Double> gatewayAmounts = new ArrayList<>();
 
-            List<String> gatewayReferenceIds =
-                    new ArrayList<>();
-
-            List<Double> gatewayAmounts =
-                    new ArrayList<>();
-
-            for (CanonicalTransactionRecord gateway :
-                    settlementCandidates) {
+            for (CanonicalTransactionRecord gateway : settlementCandidates) {
 
                 if (gateway.getAmount() == null ||
-                        gateway.getReferenceId() == null ||
                         gateway.getCurrency() == null) {
-
                     return null;
                 }
 
-                gatewayTransactionIds.add(
-                        gateway.getTransactionId()
-                );
-
-                gatewayReferenceIds.add(
-                        gateway.getReferenceId()
-                );
-
-                gatewayAmounts.add(
-                        gateway.getAmount().doubleValue()
-                );
+                gatewayTransactionIds.add(gateway.getTransactionId());
+                gatewayReferenceIds.add(gateway.getReferenceId());
+                gatewayAmounts.add(gateway.getAmount().doubleValue());
             }
 
             return matchingEngine.manyToOneMatch(
                     gatewayTransactionIds,
                     gatewayReferenceIds,
                     gatewayAmounts,
-                    settlementCandidates
-                            .get(0)
-                            .getCurrency(),
+                    settlementCandidates.get(0).getCurrency(),
                     transaction.getTransactionId(),
                     transaction.getReferenceId(),
                     transaction.getAmount().doubleValue(),
-                    transaction.getCurrency()
+                    transaction.getCurrency(),
+                    true
             );
         }
 
@@ -412,14 +273,10 @@ public class ReconciliationProcessor {
             MatchingResult result,
             MatchingState state) {
 
-        state.markReconciled(
-                transaction.getEventId()
-        );
+        state.markReconciled(transaction.getEventId());
 
         if (hasSettlementId(transaction)) {
-
-            for (CanonicalTransactionRecord candidate :
-                    candidates) {
+            for (CanonicalTransactionRecord candidate : candidates) {
 
                 if (candidate == null) {
                     continue;
@@ -427,27 +284,17 @@ public class ReconciliationProcessor {
 
                 if (transaction.getSettlementId().equals(
                         candidate.getSettlementId())) {
-
-                    state.markReconciled(
-                            candidate.getEventId()
-                    );
+                    state.markReconciled(candidate.getEventId());
                 }
             }
         }
     }
 
-    private boolean isSuccessful(
-            MatchingResult result) {
-
+    private boolean isSuccessful(MatchingResult result) {
         return result != null &&
-                ("MATCHED".equals(
-                        result.getStatus()) ||
-
-                 "MATCHED_WITH_DIFFERENCE".equals(
-                         result.getStatus()) ||
-
-                 "DUPLICATE".equals(
-                         result.getStatus()));
+                ("MATCHED".equals(result.getStatus()) ||
+                 "MATCHED_WITH_DIFFERENCE".equals(result.getStatus()) ||
+                 "DUPLICATE".equals(result.getStatus()));
     }
 
     private boolean hasSettlementId(

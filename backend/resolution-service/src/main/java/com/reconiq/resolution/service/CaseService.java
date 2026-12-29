@@ -1,3 +1,4 @@
+
 package com.reconiq.resolution.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -8,6 +9,7 @@ import com.reconiq.resolution.port.CasePersistencePort;
 import com.reconiq.resolution.port.CaseSnapshot;
 import com.reconiq.resolution.port.CaseState;
 import com.reconiq.resolution.workflow.CaseNotFoundException;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,12 +59,19 @@ public class CaseService {
 
     public CaseSnapshot createCase(CreateCaseRequest request) {
 
+        if (request == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Case request cannot be null"
+            );
+        }
+
         if (casePersistencePort.findById(request.caseId()).isPresent()) {
             throw new CaseAlreadyExistsException(request.caseId());
         }
 
         BigDecimal anomalyScore = request.anomalyScore() == null
-                ? BigDecimal.ONE
+                ? BigDecimal.ZERO
                 : request.anomalyScore();
 
         AnomalyScoringClient.AnomalyResult anomalyResult = null;
@@ -103,9 +112,9 @@ public class CaseService {
             throw new CaseAlreadyExistsException(request.caseId());
         }
 
-        if (anomalyResult != null && anomalyResult.isAnomaly()) {
-            submitForInvestigation(request, anomalyResult);
-        }
+        // Every newly created case goes to Phase 4.
+        // Anomaly scoring is supplementary, not a prerequisite.
+        submitForInvestigation(request, anomalyResult);
 
         return saved;
     }
@@ -114,46 +123,84 @@ public class CaseService {
             CreateCaseRequest request,
             AnomalyScoringClient.AnomalyResult anomalyResult) {
 
+        Map<String, Object> context = new HashMap<>();
+
+        context.put(
+                "discrepancy_amount",
+                request.discrepancyAmount()
+        );
+
+        context.put(
+                "source_phase",
+                request.sourcePhase()
+        );
+
+        context.put(
+                "anomaly_score",
+                anomalyResult == null
+                        ? request.anomalyScore()
+                        : anomalyResult.anomalyScore()
+        );
+
+        context.put(
+                "transaction_ids",
+                request.transactionIds()
+        );
+
+        context.put(
+                "anomaly_detected",
+                anomalyResult != null && anomalyResult.isAnomaly()
+        );
+
+        if (anomalyResult != null) {
+            context.put("pattern_score", anomalyResult.patternScore());
+            context.put("pattern_codes", anomalyResult.patterns());
+            context.put(
+                    "detection_method",
+                    anomalyResult.detectionMethod()
+            );
+            context.put("model_version", anomalyResult.modelVersion());
+        }
+
         AnomalyFeatures features = request.anomalyFeatures();
 
-        Map<String, Object> featureContext = new HashMap<>();
-        featureContext.put("event_id", features.eventId());
-        featureContext.put("amount", features.amount());
-        featureContext.put(
-                "velocity_10_steps",
-                features.velocity10Steps()
-        );
-        featureContext.put(
-                "amount_zscore_10_steps",
-                features.amountZscore10Steps()
-        );
-        featureContext.put(
-                "destination_velocity_10_steps",
-                features.destinationVelocity10Steps()
-        );
-        featureContext.put(
-                "destination_transaction_count",
-                features.destinationTransactionCount()
-        );
-        featureContext.put("type", features.type());
+        if (features != null) {
 
-        Map<String, Object> context = new HashMap<>();
-        context.put("anomaly_score", anomalyResult.anomalyScore());
-        context.put("pattern_score", anomalyResult.patternScore());
-        context.put("pattern_codes", anomalyResult.patterns());
-        context.put("detection_method", anomalyResult.detectionMethod());
-        context.put("model_version", anomalyResult.modelVersion());
-        context.put("features", featureContext);
+            Map<String, Object> featureContext = new HashMap<>();
+
+            featureContext.put("event_id", features.eventId());
+            featureContext.put("amount", features.amount());
+            featureContext.put(
+                    "velocity_10_steps",
+                    features.velocity10Steps()
+            );
+            featureContext.put(
+                    "amount_zscore_10_steps",
+                    features.amountZscore10Steps()
+            );
+            featureContext.put(
+                    "destination_velocity_10_steps",
+                    features.destinationVelocity10Steps()
+            );
+            featureContext.put(
+                    "destination_transaction_count",
+                    features.destinationTransactionCount()
+            );
+            featureContext.put("type", features.type());
+
+            context.put("features", featureContext);
+        }
 
         InvestigationRequest investigationRequest =
                 new InvestigationRequest(
                         request.caseId(),
-                        "PHASE_6",
+                        request.sourcePhase(),
                         request.transactionIds(),
                         context
                 );
 
         try {
+
             InvestigationAck response = investigationClient.post()
                     .uri("/investigate")
                     .body(investigationRequest)
@@ -175,6 +222,7 @@ public class CaseService {
             );
 
         } catch (RestClientException exception) {
+
             log.error(
                     "Failed to submit case {} to Phase 4: {}",
                     request.caseId(),
@@ -185,6 +233,7 @@ public class CaseService {
 
     @Transactional(readOnly = true)
     public CaseSnapshot getCase(String caseId) {
+
         return casePersistencePort.findById(caseId)
                 .orElseThrow(() -> new CaseNotFoundException(caseId));
     }
@@ -212,11 +261,13 @@ public class CaseService {
     }
 
     public void deleteCase(String caseId) {
+
         getCase(caseId);
         casePersistencePort.deleteById(caseId);
     }
 
     private record InvestigationRequest(
+
             @JsonProperty("case_id")
             String caseId,
 
@@ -232,6 +283,7 @@ public class CaseService {
     }
 
     private record InvestigationAck(
+
             @JsonProperty("case_id")
             String caseId,
 

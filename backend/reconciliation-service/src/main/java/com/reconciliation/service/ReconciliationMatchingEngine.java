@@ -1,3 +1,4 @@
+
 package com.reconciliation.service;
 
 import com.reconciliation.model.MatchingResult;
@@ -126,6 +127,30 @@ public class ReconciliationMatchingEngine {
         );
     }
 
+    public MatchingResult oneToManyMatch(
+            String gatewayTransactionId,
+            String gatewayReferenceId,
+            double gatewayAmount,
+            String gatewayCurrency,
+            List<String> bankTransactionIds,
+            List<String> bankReferenceIds,
+            List<Double> bankAmounts,
+            String bankCurrency,
+            boolean allowDifferentReferences) {
+
+        return oneToManyMatchingService.match(
+                gatewayTransactionId,
+                gatewayReferenceId,
+                gatewayAmount,
+                gatewayCurrency,
+                bankTransactionIds,
+                bankReferenceIds,
+                bankAmounts,
+                bankCurrency,
+                allowDifferentReferences
+        );
+    }
+
     public MatchingResult manyToOneMatch(
             List<String> gatewayTransactionIds,
             List<String> gatewayReferenceIds,
@@ -145,6 +170,30 @@ public class ReconciliationMatchingEngine {
                 bankReferenceId,
                 bankAmount,
                 bankCurrency
+        );
+    }
+
+    public MatchingResult manyToOneMatch(
+            List<String> gatewayTransactionIds,
+            List<String> gatewayReferenceIds,
+            List<Double> gatewayAmounts,
+            String gatewayCurrency,
+            String bankTransactionId,
+            String bankReferenceId,
+            double bankAmount,
+            String bankCurrency,
+            boolean allowDifferentReferences) {
+
+        return manyToOneMatchingService.match(
+                gatewayTransactionIds,
+                gatewayReferenceIds,
+                gatewayAmounts,
+                gatewayCurrency,
+                bankTransactionId,
+                bankReferenceId,
+                bankAmount,
+                bankCurrency,
+                allowDifferentReferences
         );
     }
 
@@ -170,9 +219,6 @@ public class ReconciliationMatchingEngine {
         );
     }
 
-    /*
-     * Backward-compatible duplicate check.
-     */
     public MatchingResult duplicateCheck(
             String transactionId,
             String referenceId,
@@ -187,9 +233,6 @@ public class ReconciliationMatchingEngine {
         );
     }
 
-    /*
-     * Duplicate check including normalized reference key.
-     */
     public MatchingResult duplicateCheck(
             String transactionId,
             String referenceId,

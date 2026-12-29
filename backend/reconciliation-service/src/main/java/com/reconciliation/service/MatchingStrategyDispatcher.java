@@ -1,7 +1,9 @@
+
 package com.reconciliation.service;
 
 import com.reconciliation.model.CanonicalTransactionRecord;
 import com.reconciliation.model.MatchingResult;
+
 import java.time.Duration;
 
 public class MatchingStrategyDispatcher {
@@ -21,12 +23,10 @@ public class MatchingStrategyDispatcher {
             return null;
         }
 
-        // 1. Business identity exists, but statuses disagree
         if (sameBusinessIdentity(gateway, bank)
                 && gateway.getCanonicalStatus() != null
                 && bank.getCanonicalStatus() != null
-                && !gateway.getCanonicalStatus()
-                        .equals(bank.getCanonicalStatus())) {
+                && !gateway.getCanonicalStatus().equals(bank.getCanonicalStatus())) {
 
             return new MatchingResult(
                     "UNMATCHED",
@@ -39,10 +39,8 @@ public class MatchingStrategyDispatcher {
             );
         }
 
-        // 2. Business identity exists, but amount is missing
         if (sameBusinessIdentity(gateway, bank)
-                && (gateway.getAmount() == null
-                || bank.getAmount() == null)) {
+                && !hasAmount(gateway, bank)) {
 
             return new MatchingResult(
                     "UNMATCHED",
@@ -55,10 +53,8 @@ public class MatchingStrategyDispatcher {
             );
         }
 
-        // 3. Business identity exists, but currency differs
         if (sameBusinessIdentity(gateway, bank)
-                && gateway.getAmount() != null
-                && bank.getAmount() != null
+                && hasAmount(gateway, bank)
                 && gateway.getCurrency() != null
                 && bank.getCurrency() != null
                 && !gateway.getCurrency().equals(bank.getCurrency())) {
@@ -68,15 +64,12 @@ public class MatchingStrategyDispatcher {
                     gateway.getTransactionId(),
                     bank.getTransactionId(),
                     "CURRENCY",
-                    gateway.getAmount()
-                            .subtract(bank.getAmount())
-                            .doubleValue(),
+                    amountDifference(gateway, bank),
                     0,
                     "Currency mismatch"
             );
         }
 
-        // 4. Exact match
         if (sameTransactionId(gateway, bank)
                 && hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
@@ -93,12 +86,11 @@ public class MatchingStrategyDispatcher {
                     bank.getAmount().doubleValue(),
                     gateway.getCurrency(),
                     bank.getCurrency(),
-                    gateway.getEventTimestamp().toString(),
-                    bank.getEventTimestamp().toString()
+                    timestamp(gateway),
+                    timestamp(bank)
             );
         }
 
-        // 5. One-to-one match
         if (!sameTransactionId(gateway, bank)
                 && hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
@@ -106,30 +98,25 @@ public class MatchingStrategyDispatcher {
                 && sameCurrency(gateway, bank)
                 && timestampsWithinWindow(gateway, bank)) {
 
-            MatchingResult oneToOneResult =
-                    matchingEngine.oneToOneMatch(
-                            gateway.getTransactionId(),
-                            bank.getTransactionId(),
-                            gateway.getReferenceId(),
-                            bank.getReferenceId(),
-                            gateway.getAmount().doubleValue(),
-                            bank.getAmount().doubleValue(),
-                            gateway.getCurrency(),
-                            bank.getCurrency(),
-                            timestamp(gateway),
-                            timestamp(bank)
-                    );
+            MatchingResult result = matchingEngine.oneToOneMatch(
+                    gateway.getTransactionId(),
+                    bank.getTransactionId(),
+                    gateway.getReferenceId(),
+                    bank.getReferenceId(),
+                    gateway.getAmount().doubleValue(),
+                    bank.getAmount().doubleValue(),
+                    gateway.getCurrency(),
+                    bank.getCurrency(),
+                    timestamp(gateway),
+                    timestamp(bank)
+            );
 
-            if (oneToOneResult != null
-                    && "MATCHED".equals(oneToOneResult.getStatus())) {
-
-                return oneToOneResult;
+            if (result != null && "MATCHED".equals(result.getStatus())) {
+                return result;
             }
         }
 
-        // 6. Time-window match.
-        // Only use this strategy when timestamps are actually
-        // within the configured time window.
+        // Inside five minutes, preserve the time-window strategy result.
         if (hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameCurrency(gateway, bank)
@@ -144,40 +131,34 @@ public class MatchingStrategyDispatcher {
                     bank.getAmount().doubleValue(),
                     gateway.getCurrency(),
                     bank.getCurrency(),
-                    gateway.getEventTimestamp().toString(),
-                    bank.getEventTimestamp().toString()
+                    timestamp(gateway),
+                    timestamp(bank)
             );
         }
 
-        // 7. Partial amount match.
-        // This can now run when timestamps are outside the
-        // time window, or when timestamps are unavailable.
+        // Outside five minutes, allow partial amount matching.
         if (hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameCurrency(gateway, bank)
                 && !sameAmount(gateway, bank)) {
 
-            MatchingResult partialResult =
-                    matchingEngine.partialAmountMatch(
-                            gateway.getTransactionId(),
-                            bank.getTransactionId(),
-                            gateway.getReferenceId(),
-                            bank.getReferenceId(),
-                            gateway.getAmount().doubleValue(),
-                            bank.getAmount().doubleValue(),
-                            gateway.getCurrency(),
-                            bank.getCurrency()
-                    );
+            MatchingResult result = matchingEngine.partialAmountMatch(
+                    gateway.getTransactionId(),
+                    bank.getTransactionId(),
+                    gateway.getReferenceId(),
+                    bank.getReferenceId(),
+                    gateway.getAmount().doubleValue(),
+                    bank.getAmount().doubleValue(),
+                    gateway.getCurrency(),
+                    bank.getCurrency()
+            );
 
-            if (partialResult != null
-                    && "MATCHED_WITH_DIFFERENCE".equals(
-                            partialResult.getStatus())) {
-
-                return partialResult;
+            if (result != null
+                    && "MATCHED_WITH_DIFFERENCE".equals(result.getStatus())) {
+                return result;
             }
         }
 
-        // 8. Fuzzy/reference-key match
         if (hasAmount(gateway, bank)
                 && hasReferenceKey(gateway, bank)
                 && sameCurrency(gateway, bank)) {
@@ -202,8 +183,7 @@ public class MatchingStrategyDispatcher {
             CanonicalTransactionRecord bank) {
 
         return gateway.getReferenceId() != null
-                && gateway.getReferenceId().equals(
-                        bank.getReferenceId());
+                && gateway.getReferenceId().equals(bank.getReferenceId());
     }
 
     private boolean sameAmount(
@@ -212,8 +192,7 @@ public class MatchingStrategyDispatcher {
 
         return gateway.getAmount() != null
                 && bank.getAmount() != null
-                && gateway.getAmount().compareTo(
-                        bank.getAmount()) == 0;
+                && gateway.getAmount().compareTo(bank.getAmount()) == 0;
     }
 
     private boolean sameCurrency(
@@ -221,8 +200,7 @@ public class MatchingStrategyDispatcher {
             CanonicalTransactionRecord bank) {
 
         return gateway.getCurrency() != null
-                && gateway.getCurrency().equals(
-                        bank.getCurrency());
+                && gateway.getCurrency().equals(bank.getCurrency());
     }
 
     private boolean hasAmount(
@@ -231,14 +209,6 @@ public class MatchingStrategyDispatcher {
 
         return gateway.getAmount() != null
                 && bank.getAmount() != null;
-    }
-
-    private boolean hasTimestamps(
-            CanonicalTransactionRecord gateway,
-            CanonicalTransactionRecord bank) {
-
-        return gateway.getEventTimestamp() != null
-                && bank.getEventTimestamp() != null;
     }
 
     private boolean hasReferenceKey(
@@ -255,25 +225,21 @@ public class MatchingStrategyDispatcher {
 
         return gateway.getReferenceKey() != null
                 && bank.getReferenceKey() != null
-                && gateway.getReferenceKey()
-                        .equals(bank.getReferenceKey());
+                && gateway.getReferenceKey().equals(bank.getReferenceKey());
     }
 
-    private String timestamp(
-            CanonicalTransactionRecord transaction) {
-
-        if (transaction.getEventTimestamp() == null) {
-            return null;
-        }
-
-        return transaction.getEventTimestamp().toString();
+    private String timestamp(CanonicalTransactionRecord transaction) {
+        return transaction.getEventTimestamp() == null
+                ? null
+                : transaction.getEventTimestamp().toString();
     }
 
     private boolean timestampsWithinWindow(
             CanonicalTransactionRecord gateway,
             CanonicalTransactionRecord bank) {
 
-        if (!hasTimestamps(gateway, bank)) {
+        if (gateway.getEventTimestamp() == null
+                || bank.getEventTimestamp() == null) {
             return false;
         }
 
@@ -306,17 +272,14 @@ public class MatchingStrategyDispatcher {
             CanonicalTransactionRecord bank) {
 
         return gateway.getTransactionId() != null
-                && gateway.getTransactionId()
-                        .equals(bank.getTransactionId());
+                && gateway.getTransactionId().equals(bank.getTransactionId());
     }
 
     private double amountDifference(
             CanonicalTransactionRecord gateway,
             CanonicalTransactionRecord bank) {
 
-        if (gateway.getAmount() == null
-                || bank.getAmount() == null) {
-
+        if (!hasAmount(gateway, bank)) {
             return 0.0;
         }
 

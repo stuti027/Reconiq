@@ -1,12 +1,14 @@
+
 package com.reconciliation.consumer;
 
 import com.reconciliation.model.CanonicalTransactionRecord;
 import com.reconciliation.model.MatchingResult;
-import com.reconciliation.service.CanonicalTransactionMapper;
-import com.reconciliation.service.MatchingStateService;
-import com.reconciliation.service.ReconciliationProcessor;
 import com.reconciliation.model.MatchingState;
 import com.reconciliation.repository.MatchResultRepository;
+import com.reconciliation.service.CanonicalTransactionMapper;
+import com.reconciliation.service.MatchingStateService;
+import com.reconciliation.service.PhaseThreeCaseClient;
+import com.reconciliation.service.ReconciliationProcessor;
 
 import org.apache.avro.generic.GenericRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -22,6 +24,7 @@ public class CanonicalTransactionConsumer {
     private final MatchingStateService matchingStateService;
     private final ReconciliationProcessor reconciliationProcessor;
     private final MatchResultRepository matchResultRepository;
+    private final PhaseThreeCaseClient phaseThreeCaseClient;
 
     public CanonicalTransactionConsumer(
             MatchingStateService matchingStateService,
@@ -30,8 +33,8 @@ public class CanonicalTransactionConsumer {
         this.mapper = new CanonicalTransactionMapper();
         this.matchingStateService = matchingStateService;
         this.matchResultRepository = matchResultRepository;
-        this.reconciliationProcessor =
-                new ReconciliationProcessor();
+        this.reconciliationProcessor = new ReconciliationProcessor();
+        this.phaseThreeCaseClient = new PhaseThreeCaseClient();
     }
 
     @KafkaListener(
@@ -52,19 +55,15 @@ public class CanonicalTransactionConsumer {
             return;
         }
 
-        // Persist the Phase 2 canonical event first. This makes the event
-        // available to subsequent records and keeps retries idempotent.
         matchingStateService.addTransaction(transaction);
 
         MatchingState state = matchingStateService.getState();
 
         List<MatchingResult> results =
-                reconciliationProcessor.process(
-                        transaction,
-                        state
-                );
+                reconciliationProcessor.process(transaction, state);
 
         matchResultRepository.saveResults(results, transaction, state);
+
         matchingStateService.persistReconciled(state);
 
         for (MatchingResult result : results) {
@@ -79,7 +78,10 @@ public class CanonicalTransactionConsumer {
                     " | Bank: " +
                     result.getBankTransactionId()
             );
-        }
 
+            if ("UNMATCHED".equals(result.getStatus())) {
+                phaseThreeCaseClient.createCase(result);
+            }
+        }
     }
 }
