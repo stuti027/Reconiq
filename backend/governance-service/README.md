@@ -2,6 +2,17 @@
 
 Authentication, authorization, and audit for ReconIQ. Port **8092**.
 
+## Login server addresses
+
+| Variable | Meaning |
+|---|---|
+| `OIDC_ISSUER_URI` | The realm's address as the browser uses it. Every access token and ID token must name exactly this issuer; others are refused. |
+| `OIDC_INTERNAL_URI` | Optional. The same realm as this service reaches it, used only to fetch signing keys and exchange login codes. Defaults to `OIDC_ISSUER_URI`. |
+
+## Docker
+
+`docker-compose.phase8.yml` builds and runs this service with the team stack; its header lists the command and the settings. The audit signing key stays outside the image and is mounted read-only as a Compose secret.
+
 ## Submitting audit events
 
 `POST /api/audit/system-events` with `{"action", "source", "details"}`.

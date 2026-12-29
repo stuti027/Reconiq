@@ -29,10 +29,22 @@ spring:
             client-name: ReconIQ
         provider:
           reconiq:
-            issuer-uri: ${OIDC_ISSUER_URI}
+            # Listed one by one instead of issuer-uri, which would fetch them from the issuer address at startup.
+            # In Docker that address is the container itself. SecurityConfig still checks the issuer of ID tokens.
+            authorization-uri: ${OIDC_ISSUER_URI}/protocol/openid-connect/auth
+            token-uri: ${oidc.internal-uri}/protocol/openid-connect/token
+            user-info-uri: ${oidc.internal-uri}/protocol/openid-connect/userinfo
+            jwk-set-uri: ${oidc.internal-uri}/protocol/openid-connect/certs
+            user-name-attribute: sub
       resourceserver:
         jwt:
+          # Tokens must name this issuer. Only the signing keys come from the internal address.
           issuer-uri: ${OIDC_ISSUER_URI}
+          jwk-set-uri: ${oidc.internal-uri}/protocol/openid-connect/certs
+
+oidc:
+  # The realm as this service reaches it. Set it only when that differs from the address the browser uses (Docker).
+  internal-uri: ${OIDC_INTERNAL_URI:${OIDC_ISSUER_URI}}
 
 audit:
   signing:
