@@ -86,6 +86,24 @@ class ResolutionWorkflowIntegrationTest {
     }
 
     @Test
+    void caseWaitsForReviewWhenItsAmountCannotBeConfirmed() throws Exception {
+        // One-sided, like most Phase 3 cases: nothing on the other side to compare with.
+        workflowPorts.save(new CaseSnapshot("one-sided-case", CaseState.OPEN, List.of("txn-one-sided"),
+                BigDecimal.ZERO, BigDecimal.ZERO));
+
+        JsonNode result = postCallback(callback(
+                "one-sided-case",
+                "RESOLVED",
+                "\"Bank record missing\"",
+                "[{\"kind\":\"transaction\",\"ref_id\":\"evt-1\"}]",
+                "null",
+                1).replace(TRANSACTION_ID, "txn-one-sided"));
+
+        assertThat(result.path("finalState").asText()).isEqualTo("PENDING_REVIEW");
+        assertThat(states(getHistory("one-sided-case"))).containsExactly("INVESTIGATING", "PENDING_REVIEW");
+    }
+
+    @Test
     void caseWaitsForReviewWhenAnomalyServiceIsUnreachable() throws Exception {
         workflowPorts.setDiscrepancyAmount(List.of(TRANSACTION_ID), new BigDecimal("5.00"));
 

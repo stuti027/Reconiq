@@ -8,11 +8,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 @Repository
 @ConditionalOnProperty(name = "spring.datasource.url")
@@ -33,36 +35,44 @@ public class JpaCanonicalAmountAdapter implements CanonicalAmountPort {
             return Optional.empty();
         }
 
-        List<String> eventIds = transactionIds.stream()
+        List<String> ids = transactionIds.stream()
                 .distinct()
                 .toList();
 
         String placeholders = String.join(
                 ",",
-                java.util.Collections.nCopies(eventIds.size(), "?")
+                java.util.Collections.nCopies(ids.size(), "?")
         );
 
         String sql = """
-                SELECT event_id, source, amount_value, amount_currency
+                SELECT event_id, transaction_id, source, amount_value, amount_currency
                 FROM normalization.canonical_transactions
-                WHERE event_id IN (%s)
-                """.formatted(placeholders);
+                WHERE transaction_id IN (%s) OR event_id IN (%s)
+                """.formatted(placeholders, placeholders);
 
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+        List<Map<String, Object>> found = jdbcTemplate.queryForList(
                 sql,
-                eventIds.toArray()
+                Stream.concat(ids.stream(), ids.stream()).toArray()
         );
 
-        // Every supplied canonical event ID must exist.
-        if (rows.size() != eventIds.size()) {
-            return Optional.empty();
+        // Keyed by event ID, so a row that two of the IDs name counts once.
+        Map<String, Map<String, Object>> rows = new LinkedHashMap<>();
+
+        for (String id : ids) {
+            List<Map<String, Object>> named = rowsNamedBy(id, found);
+
+            if (named.isEmpty()) {
+                return Optional.empty();
+            }
+
+            named.forEach(row -> rows.put((String) row.get("event_id"), row));
         }
 
         // Aggregate amounts separately for each source.
         Map<String, BigDecimal> sourceTotals = new TreeMap<>();
         Set<String> currencies = new HashSet<>();
 
-        for (Map<String, Object> row : rows) {
+        for (Map<String, Object> row : rows.values()) {
 
             String source = (String) row.get("source");
             String currency = (String) row.get("amount_currency");
@@ -102,5 +112,27 @@ public class JpaCanonicalAmountAdapter implements CanonicalAmountPort {
         }
 
         return Optional.of(maximum.subtract(minimum));
+    }
+
+    /** Empty when the ID is unknown, or is the transaction ID of some rows and the event ID of a different one. */
+    private static List<Map<String, Object>> rowsNamedBy(
+            String id,
+            List<Map<String, Object>> found) {
+
+        List<Map<String, Object>> byTransactionId = found.stream()
+                .filter(row -> id.equals(row.get("transaction_id")))
+                .toList();
+
+        List<Map<String, Object>> byEventId = found.stream()
+                .filter(row -> id.equals(row.get("event_id")))
+                .toList();
+
+        if (byTransactionId.isEmpty()) {
+            return byEventId;
+        }
+
+        return byTransactionId.containsAll(byEventId)
+                ? byTransactionId
+                : List.of();
     }
 }

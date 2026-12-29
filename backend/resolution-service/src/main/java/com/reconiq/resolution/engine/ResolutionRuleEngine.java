@@ -8,7 +8,6 @@ import com.reconiq.resolution.port.CaseState;
 import com.reconiq.resolution.port.ResolutionAction;
 import com.reconiq.resolution.workflow.StateTransitionEngine;
 import com.reconiq.resolution.workflow.WorkflowTransition;
-import com.reconiq.resolution.workflow.WorkflowValidationException;
 import com.reconiq.resolution.workflow.CaseNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -16,6 +15,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 @Service
@@ -71,9 +71,14 @@ public class ResolutionRuleEngine {
                     null));
         }
 
-        BigDecimal discrepancyAmount = canonicalAmountPort.findDiscrepancyAmount(result.transactionIds())
-                .orElseThrow(() -> new WorkflowValidationException(
-                        "No canonical discrepancy amount found for case " + result.caseId()));
+        Optional<BigDecimal> confirmedAmount = canonicalAmountPort.findDiscrepancyAmount(result.transactionIds());
+        if (confirmedAmount.isEmpty()) {
+            // Usual for Phase 3: a transaction with nothing on the other side has no difference to compare. Refusing
+            // the result would leave the case waiting forever, so a reviewer decides.
+            return sendToReview(result, snapshot.discrepancyAmount(),
+                    "The discrepancy amount could not be confirmed from the transaction records");
+        }
+        BigDecimal discrepancyAmount = confirmedAmount.get();
 
         boolean withinAmountLimit = discrepancyAmount.compareTo(maxAutoResolveAmount) <= 0;
         boolean withinAnomalyLimit = snapshot.anomalyScore().compareTo(maxAnomalyScore) < 0;
@@ -85,7 +90,8 @@ public class ResolutionRuleEngine {
         if (canAutoResolve) {
             return autoResolve(result, discrepancyAmount);
         }
-        return sendToReview(result, discrepancyAmount, withinAmountLimit, withinAnomalyLimit);
+        return sendToReview(result, discrepancyAmount,
+                reviewReason(result.status(), withinAmountLimit, withinAnomalyLimit));
     }
 
     private ResolutionRuleResult autoResolve(InvestigationResultPayload result, BigDecimal discrepancyAmount) {
@@ -123,9 +129,7 @@ public class ResolutionRuleEngine {
     private ResolutionRuleResult sendToReview(
             InvestigationResultPayload result,
             BigDecimal discrepancyAmount,
-            boolean withinAmountLimit,
-            boolean withinAnomalyLimit) {
-        String reason = reviewReason(result.status(), withinAmountLimit, withinAnomalyLimit);
+            String reason) {
         CaseSnapshot pendingReview = stateTransitionEngine.transition(result.caseId(), new WorkflowTransition(
                 CaseState.PENDING_REVIEW,
                 null,

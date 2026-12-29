@@ -73,6 +73,21 @@ timestamp). For example:
 }
 ```
 
+## Which IDs a case holds
+
+| ID | Meaning | Unique |
+| --- | --- | --- |
+| `event_id` | One record from one source. Primary key of `normalization.canonical_transactions` | Yes |
+| `transaction_id` | The transaction a source reports. Gateway and bank records can share it | No |
+| `caseId` | One investigation. Phase 3 derives it from its transaction IDs | Yes |
+
+A case's `transactionIds` hold `transaction_id`s when Phase 3 opened it, and `event_id`s when Phase 6 did, because
+Phase 6 scores single events. This service and Phase 4 accept both. An ID that is the transaction ID of some rows and
+the event ID of another is ambiguous and is not used.
+
+If the amount cannot be confirmed from the transaction records, the case goes to `PENDING_REVIEW`. That is usual for
+Phase 3 cases with a record on one side only.
+
 ## Phase 4 callback configuration
 
 Phase 4 posts completed results to the URL in `PHASE5_RESULT_URL`. Point it at
