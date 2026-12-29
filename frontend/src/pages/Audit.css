@@ -1,0 +1,68 @@
+/* Page 5 only. Headers, key numbers, filters, tables and buttons come from the shared index.css. */
+
+.au-muted {
+  color: var(--muted);
+}
+
+.page-content .au-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger);
+}
+
+.au-kpi-pass .kpi-tile {
+  box-shadow: inset 0 3px 0 var(--good);
+}
+
+.au-kpi-fail .kpi-tile {
+  box-shadow: inset 0 3px 0 var(--danger);
+}
+
+.au-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 28px;
+  margin-bottom: 48px;
+}
+
+.au-bar .filter-bar {
+  margin-bottom: 0;
+}
+
+.au-records-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.au-records-header h3 {
+  margin: 0;
+}
+
+.au-table td {
+  white-space: nowrap;
+}
+
+.au-valid {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.au-failed {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.au-row-failed {
+  background: #fdf1f0;
+}
+
+.au-note {
+  max-width: 760px;
+  margin: 16px 0 0;
+  font-size: 13px;
+}

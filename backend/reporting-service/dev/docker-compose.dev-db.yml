@@ -1,0 +1,37 @@
+# Development database for reporting-service: the team's real table definitions, loaded with the sample data.
+# Not part of the team stack. Port 55432, so it never clashes with the team Postgres on 5432.
+#
+#   docker compose -f backend/reporting-service/dev/docker-compose.dev-db.yml up -d      (from the repo root)
+#   docker compose -f backend/reporting-service/dev/docker-compose.dev-db.yml down -v    (removes the data)
+#
+# The init scripts run once, on an empty data volume, in file-name order.
+name: reporting-dev
+
+services:
+  reporting-dev-db:
+    image: pgvector/pgvector:0.8.7-pg16-trixie
+    container_name: reporting-dev-db
+    environment:
+      POSTGRES_DB: reconiq_db
+      POSTGRES_USER: reconiq_user
+      POSTGRES_PASSWORD: reconiq_password
+    ports:
+      - "55432:5432"
+    volumes:
+      # Phase 1 table, exactly as the team stack creates it.
+      - ../../../docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-ingestion.sql:ro
+      # Phase 2 table, exactly as Phase 2's Flyway migration creates it.
+      - ../../normalization-service/src/main/resources/db/migration/V1__create_canonical_transactions.sql:/docker-entrypoint-initdb.d/02-normalization.sql:ro
+      # Phase 4 tables, copied from ai-service (it creates them on start-up).
+      - ./03-investigation.sql:/docker-entrypoint-initdb.d/03-investigation.sql:ro
+      # The read-only role reporting-service connects as.
+      - ../../../docker/postgres/reporting-readonly.sql:/docker-entrypoint-initdb.d/04-reporting-readonly.sql:ro
+      # Sample data into all three.
+      - ./05-seed.sql:/docker-entrypoint-initdb.d/05-seed.sql:ro
+      - ../../../sample-data-file/sample_data.json:/seed/sample_data.json:ro
+    healthcheck:
+      # Over TCP: during the init scripts Postgres listens on its local socket only, so this waits for them.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U reconiq_user -d reconiq_db"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
