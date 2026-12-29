@@ -45,10 +45,16 @@ public class PhaseThreeCaseClient {
         this.objectMapper = new ObjectMapper();
     }
 
-    public void createCase(MatchingResult result) {
+    /**
+     * Submits an unmatched reconciliation result to Phase 5.
+     *
+     * @return true when the case was created or already exists;
+     *         false when the request could not be completed.
+     */
+    public boolean createCase(MatchingResult result) {
 
         if (result == null || !"UNMATCHED".equals(result.getStatus())) {
-            return;
+            return false;
         }
 
         List<String> transactionIds = new ArrayList<>();
@@ -57,8 +63,10 @@ public class PhaseThreeCaseClient {
         addIfPresent(transactionIds, result.getBankTransactionId());
 
         if (transactionIds.isEmpty()) {
-            log.warn("Cannot create Phase 5 case: unmatched result has no transaction IDs");
-            return;
+            log.warn(
+                    "Cannot create Phase 5 case: unmatched result has no transaction IDs"
+            );
+            return false;
         }
 
         Map<String, Object> requestBody = new LinkedHashMap<>();
@@ -96,25 +104,32 @@ public class PhaseThreeCaseClient {
                         "Created Phase 5 case for unmatched transactions {}",
                         transactionIds
                 );
-            } else if (response.statusCode() == 409) {
+                return true;
+            }
+
+            if (response.statusCode() == 409) {
                 log.info(
                         "Phase 5 case already exists for transactions {}",
                         transactionIds
                 );
-            } else {
-                log.error(
-                        "Phase 5 case creation failed. HTTP {}: {}",
-                        response.statusCode(),
-                        response.body()
-                );
+                return true;
             }
+
+            log.error(
+                    "Phase 5 case creation failed. HTTP {}: {}",
+                    response.statusCode(),
+                    response.body()
+            );
+            return false;
 
         } catch (Exception exception) {
             log.error(
                     "Could not submit unmatched transactions {} to Phase 5: {}",
                     transactionIds,
-                    exception.getMessage()
+                    exception.getMessage(),
+                    exception
             );
+            return false;
         }
     }
 

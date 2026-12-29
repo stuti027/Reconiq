@@ -1,3 +1,4 @@
+
 package com.reconciliation.service;
 
 import com.reconciliation.model.CanonicalTransactionRecord;
@@ -16,26 +17,13 @@ class MatchingCandidateServiceTest {
 
     @Test
     void shouldFindCandidateByTransactionId() {
+        CanonicalTransactionRecord gateway = transaction(
+                "GATEWAY-1", "TXN-001", "PAYMENT_GATEWAY",
+                null, null, null);
 
-        CanonicalTransactionRecord gateway =
-                transaction(
-                        "GATEWAY-1",
-                        "TXN-001",
-                        "PAYMENT_GATEWAY",
-                        null,
-                        null,
-                        null
-                );
-
-        CanonicalTransactionRecord bank =
-                transaction(
-                        "BANK-1",
-                        "TXN-001",
-                        "BANK",
-                        null,
-                        null,
-                        null
-                );
+        CanonicalTransactionRecord bank = transaction(
+                "BANK-1", "TXN-001", "BANK",
+                null, null, null);
 
         MatchingState state = new MatchingState();
         state.addBankTransaction(bank);
@@ -49,26 +37,13 @@ class MatchingCandidateServiceTest {
 
     @Test
     void shouldFindCandidateByReferenceId() {
+        CanonicalTransactionRecord gateway = transaction(
+                "GATEWAY-2", "TXN-002", "PAYMENT_GATEWAY",
+                "REF-002", null, null);
 
-        CanonicalTransactionRecord gateway =
-                transaction(
-                        "GATEWAY-2",
-                        "TXN-002",
-                        "PAYMENT_GATEWAY",
-                        "REF-002",
-                        null,
-                        null
-                );
-
-        CanonicalTransactionRecord bank =
-                transaction(
-                        "BANK-2",
-                        "TXN-999",
-                        "BANK",
-                        "REF-002",
-                        null,
-                        null
-                );
+        CanonicalTransactionRecord bank = transaction(
+                "BANK-2", "TXN-999", "BANK",
+                "REF-002", null, null);
 
         MatchingState state = new MatchingState();
         state.addBankTransaction(bank);
@@ -82,26 +57,13 @@ class MatchingCandidateServiceTest {
 
     @Test
     void shouldFindCandidateByReferenceKey() {
+        CanonicalTransactionRecord gateway = transaction(
+                "GATEWAY-3", "TXN-003", "PAYMENT_GATEWAY",
+                null, "PAY2026082277881", null);
 
-        CanonicalTransactionRecord gateway =
-                transaction(
-                        "GATEWAY-3",
-                        "TXN-003",
-                        "PAYMENT_GATEWAY",
-                        null,
-                        "PAY2026082277881",
-                        null
-                );
-
-        CanonicalTransactionRecord bank =
-                transaction(
-                        "BANK-3",
-                        "TXN-888",
-                        "BANK",
-                        null,
-                        "PAY2026082277881",
-                        null
-                );
+        CanonicalTransactionRecord bank = transaction(
+                "BANK-3", "TXN-888", "BANK",
+                null, "PAY2026082277881", null);
 
         MatchingState state = new MatchingState();
         state.addBankTransaction(bank);
@@ -114,26 +76,13 @@ class MatchingCandidateServiceTest {
 
     @Test
     void shouldFindCandidateBySettlementId() {
+        CanonicalTransactionRecord gateway = transaction(
+                "GATEWAY-4", "TXN-004", "PAYMENT_GATEWAY",
+                null, null, "SET-SPLIT-001");
 
-        CanonicalTransactionRecord gateway =
-                transaction(
-                        "GATEWAY-4",
-                        "TXN-004",
-                        "PAYMENT_GATEWAY",
-                        null,
-                        null,
-                        "SET-SPLIT-001"
-                );
-
-        CanonicalTransactionRecord bank =
-                transaction(
-                        "BANK-4",
-                        "BANK-TXN-001",
-                        "BANK",
-                        null,
-                        null,
-                        "SET-SPLIT-001"
-                );
+        CanonicalTransactionRecord bank = transaction(
+                "BANK-4", "BANK-TXN-001", "BANK",
+                null, null, "SET-SPLIT-001");
 
         MatchingState state = new MatchingState();
         state.addBankTransaction(bank);
@@ -146,26 +95,13 @@ class MatchingCandidateServiceTest {
 
     @Test
     void shouldNotReturnSameSourceTransactions() {
+        CanonicalTransactionRecord gateway = transaction(
+                "GATEWAY-5", "TXN-005", "PAYMENT_GATEWAY",
+                "REF-005", null, null);
 
-        CanonicalTransactionRecord gateway =
-                transaction(
-                        "GATEWAY-5",
-                        "TXN-005",
-                        "PAYMENT_GATEWAY",
-                        "REF-005",
-                        null,
-                        null
-                );
-
-        CanonicalTransactionRecord anotherGateway =
-                transaction(
-                        "GATEWAY-6",
-                        "TXN-005",
-                        "PAYMENT_GATEWAY",
-                        "REF-005",
-                        null,
-                        null
-                );
+        CanonicalTransactionRecord anotherGateway = transaction(
+                "GATEWAY-6", "TXN-005", "PAYMENT_GATEWAY",
+                "REF-005", null, null);
 
         MatchingState state = new MatchingState();
         state.addGatewayTransaction(anotherGateway);
@@ -178,26 +114,13 @@ class MatchingCandidateServiceTest {
 
     @Test
     void shouldReturnEmptyWhenNoCandidateExists() {
+        CanonicalTransactionRecord gateway = transaction(
+                "GATEWAY-7", "TXN-007", "PAYMENT_GATEWAY",
+                "REF-007", null, null);
 
-        CanonicalTransactionRecord gateway =
-                transaction(
-                        "GATEWAY-7",
-                        "TXN-007",
-                        "PAYMENT_GATEWAY",
-                        "REF-007",
-                        null,
-                        null
-                );
-
-        CanonicalTransactionRecord bank =
-                transaction(
-                        "BANK-7",
-                        "TXN-999",
-                        "BANK",
-                        "REF-999",
-                        null,
-                        "SET-999"
-                );
+        CanonicalTransactionRecord bank = transaction(
+                "BANK-7", "TXN-999", "BANK",
+                "REF-999", null, "SET-999");
 
         MatchingState state = new MatchingState();
         state.addBankTransaction(bank);
@@ -206,6 +129,55 @@ class MatchingCandidateServiceTest {
                 service.findCandidates(gateway, state);
 
         assertTrue(candidates.isEmpty());
+    }
+
+    @Test
+    void shouldExcludeAlreadyReconciledCandidates() {
+        CanonicalTransactionRecord gateway = transaction(
+                "GATEWAY-8", "TXN-008", "PAYMENT_GATEWAY",
+                "REF-008", null, "SET-008");
+
+        CanonicalTransactionRecord reconciledBank = transaction(
+                "BANK-8", "TXN-008", "BANK",
+                "REF-008", null, "SET-008");
+
+        MatchingState state = new MatchingState();
+        state.addBankTransaction(reconciledBank);
+        state.markReconciled(reconciledBank.getEventId());
+
+        List<CanonicalTransactionRecord> candidates =
+                service.findCandidates(gateway, state);
+
+        assertTrue(candidates.isEmpty());
+    }
+
+    @Test
+    void shouldReturnUnreconciledCandidatesWhenBothAreAvailable() {
+        CanonicalTransactionRecord gateway = transaction(
+                "GATEWAY-9", "TXN-009", "PAYMENT_GATEWAY",
+                null, null, "SET-009");
+
+        CanonicalTransactionRecord reconciledBank = transaction(
+                "BANK-9A", "TXN-009-A", "BANK",
+                null, null, "SET-009");
+
+        CanonicalTransactionRecord availableBank = transaction(
+                "BANK-9B", "TXN-009-B", "BANK",
+                null, null, "SET-009");
+
+        MatchingState state = new MatchingState();
+        state.addBankTransaction(reconciledBank);
+        state.addBankTransaction(availableBank);
+        state.markReconciled(reconciledBank.getEventId());
+
+        List<CanonicalTransactionRecord> candidates =
+                service.findCandidates(gateway, state);
+
+        assertEquals(1, candidates.size());
+        assertEquals(
+                "BANK-9B",
+                candidates.get(0).getEventId()
+        );
     }
 
     private CanonicalTransactionRecord transaction(

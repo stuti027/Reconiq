@@ -10,6 +10,7 @@ public class MatchingStrategyDispatcher {
 
     private final ReconciliationMatchingEngine matchingEngine;
     private static final long TIME_WINDOW_SECONDS = 300;
+    private static final double ALLOWED_DIFFERENCE = 50.00;
 
     public MatchingStrategyDispatcher() {
         this.matchingEngine = new ReconciliationMatchingEngine();
@@ -23,10 +24,17 @@ public class MatchingStrategyDispatcher {
             return null;
         }
 
-        if (sameBusinessIdentity(gateway, bank)
+        boolean sameBusinessIdentity =
+                sameTransactionId(gateway, bank)
+                || sameReferenceId(gateway, bank)
+                || sameReferenceKey(gateway, bank)
+                || sameSettlementId(gateway, bank);
+
+        if (sameBusinessIdentity
                 && gateway.getCanonicalStatus() != null
                 && bank.getCanonicalStatus() != null
-                && !gateway.getCanonicalStatus().equals(bank.getCanonicalStatus())) {
+                && !gateway.getCanonicalStatus().equals(
+                        bank.getCanonicalStatus())) {
 
             return new MatchingResult(
                     "UNMATCHED",
@@ -39,9 +47,7 @@ public class MatchingStrategyDispatcher {
             );
         }
 
-        if (sameBusinessIdentity(gateway, bank)
-                && !hasAmount(gateway, bank)) {
-
+        if (sameBusinessIdentity && !hasAmount(gateway, bank)) {
             return new MatchingResult(
                     "UNMATCHED",
                     gateway.getTransactionId(),
@@ -53,11 +59,10 @@ public class MatchingStrategyDispatcher {
             );
         }
 
-        if (sameBusinessIdentity(gateway, bank)
-                && hasAmount(gateway, bank)
+        if (sameBusinessIdentity
                 && gateway.getCurrency() != null
                 && bank.getCurrency() != null
-                && !gateway.getCurrency().equals(bank.getCurrency())) {
+                && !sameCurrency(gateway, bank)) {
 
             return new MatchingResult(
                     "UNMATCHED",
@@ -68,6 +73,35 @@ public class MatchingStrategyDispatcher {
                     0,
                     "Currency mismatch"
             );
+        }
+
+        /*
+         * Shared settlement fee tolerance.
+         *
+         * A settlement ID is a valid business link even when the
+         * gateway and bank reference IDs differ.
+         *
+         * Only accept a difference within the existing ₹50 tolerance.
+         * Larger differences continue through the other strategies.
+         */
+        if (sameSettlementId(gateway, bank)
+                && hasAmount(gateway, bank)
+                && sameCurrency(gateway, bank)
+                && !sameAmount(gateway, bank)) {
+
+            double difference = amountDifference(gateway, bank);
+
+            if (Math.abs(difference) <= ALLOWED_DIFFERENCE) {
+                return new MatchingResult(
+                        "MATCHED_WITH_DIFFERENCE",
+                        gateway.getTransactionId(),
+                        bank.getTransactionId(),
+                        "PARTIAL_AMOUNT",
+                        difference,
+                        0,
+                        "Settlement amount difference within allowed threshold"
+                );
+            }
         }
 
         if (sameTransactionId(gateway, bank)
@@ -116,7 +150,6 @@ public class MatchingStrategyDispatcher {
             }
         }
 
-        // Partial amount matching takes priority over time-window matching.
         if (hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameCurrency(gateway, bank)
@@ -195,6 +228,15 @@ public class MatchingStrategyDispatcher {
                 && gateway.getReferenceKey().equals(bank.getReferenceKey());
     }
 
+    private boolean sameSettlementId(
+            CanonicalTransactionRecord gateway,
+            CanonicalTransactionRecord bank) {
+
+        return gateway.getSettlementId() != null
+                && !gateway.getSettlementId().isBlank()
+                && gateway.getSettlementId().equals(bank.getSettlementId());
+    }
+
     private boolean sameAmount(
             CanonicalTransactionRecord gateway,
             CanonicalTransactionRecord bank) {
@@ -229,7 +271,6 @@ public class MatchingStrategyDispatcher {
     }
 
     private String timestamp(CanonicalTransactionRecord transaction) {
-
         return transaction.getEventTimestamp() == null
                 ? null
                 : transaction.getEventTimestamp().toString();
@@ -254,18 +295,9 @@ public class MatchingStrategyDispatcher {
 
             return difference <= TIME_WINDOW_SECONDS;
 
-        } catch (Exception e) {
+        } catch (Exception exception) {
             return false;
         }
-    }
-
-    private boolean sameBusinessIdentity(
-            CanonicalTransactionRecord gateway,
-            CanonicalTransactionRecord bank) {
-
-        return sameTransactionId(gateway, bank)
-                || sameReferenceId(gateway, bank)
-                || sameReferenceKey(gateway, bank);
     }
 
     private boolean sameTransactionId(

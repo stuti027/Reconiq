@@ -86,6 +86,40 @@ class MatchingStrategyDispatcherTest {
     }
 
     @Test
+    void shouldMatchSmallFeeDifferenceUsingSharedSettlementId() {
+
+        CanonicalTransactionRecord gateway = transaction(
+                "GATEWAY-FEE-001",
+                "GW-FEE-001",
+                "PAYMENT_GATEWAY",
+                "GATEWAY-REF-001",
+                "GATEWAYREF001",
+                "4000.00",
+                "INR"
+        );
+
+        CanonicalTransactionRecord bank = transaction(
+                "BANK-FEE-001",
+                "BANK-FEE-001",
+                "BANK",
+                "BANK-REF-001",
+                "BANKREF001",
+                "3970.00",
+                "INR"
+        );
+
+        gateway.setSettlementId("SETTLEMENT-FEE-001");
+        bank.setSettlementId("SETTLEMENT-FEE-001");
+
+        MatchingResult result = dispatcher.match(gateway, bank);
+
+        assertNotNull(result);
+        assertEquals("MATCHED_WITH_DIFFERENCE", result.getStatus());
+        assertEquals("PARTIAL_AMOUNT", result.getMatchingStrategy());
+        assertEquals(30.0, result.getAmountDifference(), 0.001);
+    }
+
+    @Test
     void shouldUseFuzzyMatchingWhenReferenceIdsDiffer() {
 
         CanonicalTransactionRecord gateway = transaction(
@@ -231,9 +265,8 @@ class MatchingStrategyDispatcherTest {
                 "1000.00", "INR");
 
         CanonicalTransactionRecord bank = transaction(
-                "BANK-NO-TIME", "TXN-BANK-NO-TIME",
-                "BANK", "REF-NO-TIME", "REFNOTIME",
-                "1000.00", "INR");
+                "BANK-NO-TIME", "TXN-BANK-NO-TIME", "BANK",
+                "REF-NO-TIME", "REFNOTIME", "1000.00", "INR");
 
         gateway.setEventTimestamp(null);
 

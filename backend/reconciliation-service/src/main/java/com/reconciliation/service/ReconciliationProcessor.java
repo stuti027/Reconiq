@@ -45,20 +45,50 @@ public class ReconciliationProcessor {
         List<CanonicalTransactionRecord> candidates =
                 candidateService.findCandidates(transaction, state);
 
-        MatchingResult groupedResult =
-                processGroupedMatch(transaction, candidates, state);
+        List<CanonicalTransactionRecord> settlementCandidates =
+                findSettlementCandidates(transaction, candidates, state);
 
-        if (groupedResult != null && isSuccessful(groupedResult)) {
-            results.add(groupedResult);
+        /*
+         * Evaluate settlement groups before individual matching.
+         *
+         * A shared settlement ID is the grouping identity. Individual
+         * reference numbers may legitimately differ between settlement
+         * components.
+         */
+        if (hasSettlementId(transaction)
+                && !settlementCandidates.isEmpty()) {
 
-            markReconciled(
-                    transaction,
-                    candidates,
-                    groupedResult,
-                    state
-            );
+            MatchingResult groupedResult =
+                    processGroupedMatch(
+                            transaction,
+                            settlementCandidates
+                    );
 
-            return results;
+            if (groupedResult != null && isSuccessful(groupedResult)) {
+
+                results.add(groupedResult);
+
+                markReconciled(
+                        transaction,
+                        settlementCandidates,
+                        groupedResult,
+                        state
+                );
+
+                return results;
+            }
+
+            /*
+             * Do not fall back to individual matching when a settlement
+             * group exists but its combined amount does not yet match.
+             *
+             * The other settlement components may still be arriving.
+             * Final unmatched handling is performed by the consumer's
+             * settlement-pending lifecycle.
+             */
+            if (groupedResult != null) {
+                return results;
+            }
         }
 
         for (CanonicalTransactionRecord candidate : candidates) {
@@ -116,97 +146,68 @@ public class ReconciliationProcessor {
         return results;
     }
 
-    private MatchingResult findDuplicate(
-            CanonicalTransactionRecord transaction,
-            MatchingState state) {
-
-        List<CanonicalTransactionRecord> existingTransactions;
-
-        if ("PAYMENT_GATEWAY".equals(transaction.getSource())) {
-            existingTransactions = state.getGatewayTransactions();
-        } else if ("BANK".equals(transaction.getSource())) {
-            existingTransactions = state.getBankTransactions();
-        } else {
-            return null;
-        }
-
-        for (CanonicalTransactionRecord existing : existingTransactions) {
-
-            if (existing.getEventId() != null &&
-                    existing.getEventId().equals(transaction.getEventId())) {
-                continue;
-            }
-
-            MatchingResult result = matchingEngine.duplicateCheck(
-                    transaction.getTransactionId(),
-                    transaction.getReferenceId(),
-                    transaction.getReferenceKey(),
-                    existing.getTransactionId(),
-                    existing.getReferenceId(),
-                    existing.getReferenceKey()
-            );
-
-            if (result != null &&
-                    "DUPLICATE".equals(result.getStatus())) {
-                return result;
-            }
-        }
-
-        return null;
-    }
-
-    private MatchingResult processGroupedMatch(
+    private List<CanonicalTransactionRecord> findSettlementCandidates(
             CanonicalTransactionRecord transaction,
             List<CanonicalTransactionRecord> candidates,
             MatchingState state) {
 
-        if (transaction == null ||
-                candidates == null ||
-                candidates.size() < 2 ||
-                !hasSettlementId(transaction)) {
-            return null;
-        }
-
         List<CanonicalTransactionRecord> settlementCandidates =
                 new ArrayList<>();
 
-        for (CanonicalTransactionRecord candidate : candidates) {
-
-            if (candidate == null || !hasSettlementId(candidate)) {
-                continue;
-            }
-
-            if (!transaction.getSettlementId().equals(
-                    candidate.getSettlementId())) {
-                continue;
-            }
-
-            if (state.isReconciled(candidate.getEventId())) {
-                continue;
-            }
-
-            settlementCandidates.add(candidate);
+        if (!hasSettlementId(transaction) || candidates == null) {
+            return settlementCandidates;
         }
 
-        if (settlementCandidates.size() < 2) {
+        for (CanonicalTransactionRecord candidate : candidates) {
+
+            if (candidate == null
+                    || !hasSettlementId(candidate)
+                    || state.isReconciled(candidate.getEventId())) {
+                continue;
+            }
+
+            if (transaction.getSettlementId().equals(
+                    candidate.getSettlementId())) {
+
+                settlementCandidates.add(candidate);
+            }
+        }
+
+        return settlementCandidates;
+    }
+
+    private MatchingResult processGroupedMatch(
+            CanonicalTransactionRecord transaction,
+            List<CanonicalTransactionRecord> settlementCandidates) {
+
+        if (transaction == null
+                || settlementCandidates == null
+                || settlementCandidates.isEmpty()
+                || !hasSettlementId(transaction)
+                || transaction.getAmount() == null
+                || transaction.getCurrency() == null) {
             return null;
         }
 
         if ("PAYMENT_GATEWAY".equals(transaction.getSource())) {
-
-            if (transaction.getAmount() == null ||
-                    transaction.getCurrency() == null) {
-                return null;
-            }
 
             List<String> bankTransactionIds = new ArrayList<>();
             List<String> bankReferenceIds = new ArrayList<>();
             List<Double> bankAmounts = new ArrayList<>();
 
+            String bankCurrency = null;
+
             for (CanonicalTransactionRecord bank : settlementCandidates) {
 
-                if (bank.getAmount() == null ||
-                        bank.getCurrency() == null) {
+                if (bank.getAmount() == null
+                        || bank.getCurrency() == null
+                        || bank.getTransactionId() == null) {
+                    return null;
+                }
+
+                if (bankCurrency == null) {
+                    bankCurrency = bank.getCurrency();
+                } else if (!bankCurrency.equals(bank.getCurrency())) {
                     return null;
                 }
 
@@ -223,26 +224,30 @@ public class ReconciliationProcessor {
                     bankTransactionIds,
                     bankReferenceIds,
                     bankAmounts,
-                    settlementCandidates.get(0).getCurrency(),
+                    bankCurrency,
                     true
             );
         }
 
         if ("BANK".equals(transaction.getSource())) {
 
-            if (transaction.getAmount() == null ||
-                    transaction.getCurrency() == null) {
-                return null;
-            }
-
             List<String> gatewayTransactionIds = new ArrayList<>();
             List<String> gatewayReferenceIds = new ArrayList<>();
             List<Double> gatewayAmounts = new ArrayList<>();
 
+            String gatewayCurrency = null;
+
             for (CanonicalTransactionRecord gateway : settlementCandidates) {
 
-                if (gateway.getAmount() == null ||
-                        gateway.getCurrency() == null) {
+                if (gateway.getAmount() == null
+                        || gateway.getCurrency() == null
+                        || gateway.getTransactionId() == null) {
+                    return null;
+                }
+
+                if (gatewayCurrency == null) {
+                    gatewayCurrency = gateway.getCurrency();
+                } else if (!gatewayCurrency.equals(gateway.getCurrency())) {
                     return null;
                 }
 
@@ -255,13 +260,52 @@ public class ReconciliationProcessor {
                     gatewayTransactionIds,
                     gatewayReferenceIds,
                     gatewayAmounts,
-                    settlementCandidates.get(0).getCurrency(),
+                    gatewayCurrency,
                     transaction.getTransactionId(),
                     transaction.getReferenceId(),
                     transaction.getAmount().doubleValue(),
                     transaction.getCurrency(),
                     true
             );
+        }
+
+        return null;
+    }
+
+    private MatchingResult findDuplicate(
+            CanonicalTransactionRecord transaction,
+            MatchingState state) {
+
+        List<CanonicalTransactionRecord> existingTransactions;
+
+        if ("PAYMENT_GATEWAY".equals(transaction.getSource())) {
+            existingTransactions = state.getGatewayTransactions();
+        } else if ("BANK".equals(transaction.getSource())) {
+            existingTransactions = state.getBankTransactions();
+        } else {
+            return null;
+        }
+
+        for (CanonicalTransactionRecord existing : existingTransactions) {
+
+            if (existing.getEventId() != null
+                    && existing.getEventId().equals(transaction.getEventId())) {
+                continue;
+            }
+
+            MatchingResult result = matchingEngine.duplicateCheck(
+                    transaction.getTransactionId(),
+                    transaction.getReferenceId(),
+                    transaction.getReferenceKey(),
+                    existing.getTransactionId(),
+                    existing.getReferenceId(),
+                    existing.getReferenceKey()
+            );
+
+            if (result != null
+                    && "DUPLICATE".equals(result.getStatus())) {
+                return result;
+            }
         }
 
         return null;
@@ -275,33 +319,60 @@ public class ReconciliationProcessor {
 
         state.markReconciled(transaction.getEventId());
 
-        if (hasSettlementId(transaction)) {
-            for (CanonicalTransactionRecord candidate : candidates) {
+        /*
+         * Only mark the actual transaction IDs included in the successful
+         * result. Do not mark every transaction sharing the settlement ID:
+         * there may be additional unrelated or unmatched records in it.
+         */
+        List<String> matchedGatewayIds =
+                splitTransactionIds(result.getGatewayTransactionId());
 
-                if (candidate == null) {
-                    continue;
-                }
+        List<String> matchedBankIds =
+                splitTransactionIds(result.getBankTransactionId());
 
-                if (transaction.getSettlementId().equals(
-                        candidate.getSettlementId())) {
-                    state.markReconciled(candidate.getEventId());
-                }
+        for (CanonicalTransactionRecord candidate : candidates) {
+
+            if (candidate == null) {
+                continue;
+            }
+
+            if ("PAYMENT_GATEWAY".equals(candidate.getSource())
+                    && matchedGatewayIds.contains(candidate.getTransactionId())) {
+                state.markReconciled(candidate.getEventId());
+            }
+
+            if ("BANK".equals(candidate.getSource())
+                    && matchedBankIds.contains(candidate.getTransactionId())) {
+                state.markReconciled(candidate.getEventId());
             }
         }
     }
 
+    private List<String> splitTransactionIds(String transactionIds) {
+
+        if (transactionIds == null || transactionIds.isBlank()) {
+            return List.of();
+        }
+
+        return List.of(transactionIds.split(",")).stream()
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .toList();
+    }
+
     private boolean isSuccessful(MatchingResult result) {
-        return result != null &&
-                ("MATCHED".equals(result.getStatus()) ||
-                 "MATCHED_WITH_DIFFERENCE".equals(result.getStatus()) ||
-                 "DUPLICATE".equals(result.getStatus()));
+
+        return result != null
+                && ("MATCHED".equals(result.getStatus())
+                || "MATCHED_WITH_DIFFERENCE".equals(result.getStatus())
+                || "DUPLICATE".equals(result.getStatus()));
     }
 
     private boolean hasSettlementId(
             CanonicalTransactionRecord transaction) {
 
-        return transaction != null &&
-                transaction.getSettlementId() != null &&
-                !transaction.getSettlementId().isBlank();
+        return transaction != null
+                && transaction.getSettlementId() != null
+                && !transaction.getSettlementId().isBlank();
     }
 }
