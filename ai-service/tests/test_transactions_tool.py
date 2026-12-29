@@ -85,11 +85,16 @@ class TransactionGroupTest(unittest.TestCase):
         self.assertEqual(len(second), 2)
 
 
+class EventIdLookupTest(unittest.TestCase):
+    def test_event_id_returns_exactly_its_own_row(self) -> None:
+        rows = get_transaction_group("event_id", "evt_gw_fee_001")
+        self.assertEqual([r["transaction_id"] for r in rows], ["TXN-FEE-001"])
+
+
 class LookupSafetyTest(unittest.TestCase):
     def test_key_outside_allowlist_is_refused(self) -> None:
         for key in [
             "merchant_id",
-            "event_id",
             "",
             "TRANSACTION_ID",
             "transaction_id = transaction_id --",

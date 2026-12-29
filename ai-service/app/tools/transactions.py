@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 
 from app.main import connect
 
-LookupKey = Literal["transaction_id", "settlement_id", "reference_key"]
+LookupKey = Literal["event_id", "transaction_id", "settlement_id", "reference_key"]
 ALLOWED_KEYS: tuple[str, ...] = get_args(LookupKey)
 
 # Explicit columns, so the row shape the agent sees does not change if the table gains a column.
@@ -53,7 +53,7 @@ def get_transaction_group(
 ) -> list[dict[str, Any]]:
     """Return every canonical row whose `key` column equals `value`, oldest first.
 
-    key: one of transaction_id, settlement_id, reference_key. Anything else is refused.
+    key: one of event_id, transaction_id, settlement_id, reference_key. Anything else is refused.
     value: matched exactly, always sent as a bound parameter.
     conn: optional open connection to reuse; by default a read-only connection is opened and closed here.
 

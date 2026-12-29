@@ -67,6 +67,38 @@ class LoopTestBase(unittest.TestCase):
             ).fetchone()
 
 
+class FirstPassIdTest(LoopTestBase):
+    """A request may name rows by event_id (what Phases 5 and 6 send) or by transaction_id."""
+
+    def first_pass(self, ids: list[str]) -> list[tuple[str, str]]:
+        _, outcome = self.run_case(ids, [unsure([])])
+        rows = [item for item in outcome.evidence if item.fetch.tool == "get_transaction_group"]
+        return [(item.fetch.key, item.fetch.value) for item in rows]
+
+    def test_event_ids_find_their_rows(self):
+        self.assertEqual(
+            self.first_pass(["evt_gw_fee_001", "evt_bank_fee_001"]),
+            [("event_id", "evt_gw_fee_001"), ("event_id", "evt_bank_fee_001")],
+        )
+
+    def test_transaction_ids_still_find_their_rows(self):
+        self.assertEqual(
+            self.first_pass(["TXN-FEE-001", "BANK-FEE-001"]),
+            [("transaction_id", "TXN-FEE-001"), ("transaction_id", "BANK-FEE-001")],
+        )
+
+    def test_both_kinds_in_one_request(self):
+        self.assertEqual(
+            self.first_pass(["evt_gw_fee_001", "BANK-FEE-001"]),
+            [("event_id", "evt_gw_fee_001"), ("transaction_id", "BANK-FEE-001")],
+        )
+
+    def test_one_row_named_by_both_ids_is_described_once(self):
+        self.run_case(["evt_gw_fee_001"], [unsure([])])
+        self.run_case(["evt_gw_fee_001", "TXN-FEE-001"], [unsure([])])
+        self.assertEqual(self.embedder.calls[0], self.embedder.calls[1])
+
+
 class GraphPathTest(LoopTestBase):
     """The six scripted paths."""
 

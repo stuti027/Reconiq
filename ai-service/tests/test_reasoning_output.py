@@ -36,7 +36,7 @@ class FetchRequestTest(unittest.TestCase):
             FetchRequest(tool="run_sql", key=None, value="SELECT 1")
 
     def test_unknown_key_refused(self):
-        for key in ("merchant_id", "event_id", "transaction_id; DROP TABLE x", ""):
+        for key in ("merchant_id", "transaction_id; DROP TABLE x", ""):
             with self.subTest(key=key), self.assertRaises(ValidationError):
                 FetchRequest(tool="get_transaction_group", key=key, value="x")
 

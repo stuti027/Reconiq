@@ -4,8 +4,9 @@ START -> gather_evidence -> reason -> check --finalize--> finalize -> END
                 ^                       |
                 +-------- retry --------+
 
-Pass 1 is fixed: every request id by transaction_id, then similar past cases. A retry runs only the fetches the
-check step accepted from the reasoner's `missing` list. The check step allows at most one retry, so the graph
+Pass 1 is fixed: every request id, then similar past cases. An id is looked up as an event_id, the key of the
+canonical table, and as a transaction_id only if no event has it. A retry runs only the fetches the check step
+accepted from the reasoner's `missing` list. The check step allows at most one retry, so the graph
 always ends.
 
 The tools and the embedder are passed in so tests can substitute fakes. The reasoner is always passed in;
@@ -57,17 +58,19 @@ def _compile(reasoner, embedder, get_transaction_group, find_similar_cases):
     def first_pass(state: InvestigationState) -> dict:
         new_items: list[EvidenceItem] = []
         new_fetches: set[FetchRequest] = set()
-        rows: list[dict] = []
-        # A request may repeat an id; looking it up twice would count its rows twice in the description.
-        for txn_id in dict.fromkeys(state["request"].transaction_ids):
-            fetch = FetchRequest(tool="get_transaction_group", key="transaction_id", value=txn_id)
-            found = get_transaction_group("transaction_id", txn_id)
-            new_fetches.add(fetch)
-            for row in found:
-                rows.append(row)
-                new_items.append(EvidenceItem.from_row(fetch, row))
+        rows: dict[str, dict] = {}  # by event_id: a row named twice counts once in the description
+        for requested_id in dict.fromkeys(state["request"].transaction_ids):
+            for key in ("event_id", "transaction_id"):
+                fetch = FetchRequest(tool="get_transaction_group", key=key, value=requested_id)
+                found = get_transaction_group(key, requested_id)
+                new_fetches.add(fetch)
+                for row in found:
+                    rows[row["event_id"]] = row
+                    new_items.append(EvidenceItem.from_row(fetch, row))
+                if found:
+                    break
 
-        description = describe_case(rows)
+        description = describe_case(list(rows.values()))
         similar = FetchRequest(tool="find_similar_cases", key=None, value=description)
         found_cases = find_similar_cases(description, embedder=embedder)
         new_fetches.add(similar)

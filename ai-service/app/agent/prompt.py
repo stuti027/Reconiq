@@ -30,6 +30,7 @@ TOOL_ALLOWLIST = """\
 You may request additional fetches only through `missing`, and only with these tools.
 
 get_transaction_group
+- event_id
 - transaction_id
 - settlement_id
 - reference_key

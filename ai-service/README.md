@@ -24,7 +24,7 @@ You need Docker and a Gemini API key (free from aistudio.google.com). Run everyt
    ```
 3. Check it's running: `curl http://localhost:8000/health`. Expect `"status":"UP"`, or `DEGRADED` with the reason
    "normalization.canonical_transactions does not exist yet" until Phase 2 has run once.
-4. Send a case, using `transaction_id`s that exist in Phase 2's table (e.g. the two ids Phase 3 prints as `UNMATCHED`).
+4. Send a case, using `event_id`s or `transaction_id`s that exist in Phase 2's table (e.g. the two ids Phase 3 prints as `UNMATCHED`).
    Expect `{"case_id":"demo-001","status":"accepted"}`.
    ```
    curl -X POST http://localhost:8000/investigate -H "Content-Type: application/json" -d '{"case_id":"demo-001","source_phase":"PHASE_3","transaction_ids":["TXN00011"]}'
@@ -129,6 +129,8 @@ different Linux base than `postgres:16-alpine`, and text indexes on the old volu
 | `GET /metrics` | Cases by stage, results by status, `FAILED` by reason, deliveries pending, Gemini reasoning calls, average passes per case, and the worker's counts since start |
 
 Request body: `{"case_id": "...", "source_phase": "PHASE_3" | "PHASE_6", "transaction_ids": ["..."], "context": {}}`.
+`transaction_ids` takes `event_id`s or `transaction_id`s. Prefer `event_id`: it names exactly one row, and Phase 5 needs it
+to work out the discrepancy amount.
 The result sent to Phase 5 is `InvestigationResult` in `app/result.py` (`schema_version` 1).
 
 ## Tests
