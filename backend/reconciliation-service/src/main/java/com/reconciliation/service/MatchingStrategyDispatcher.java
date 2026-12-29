@@ -116,27 +116,7 @@ public class MatchingStrategyDispatcher {
             }
         }
 
-        // Inside five minutes, preserve the time-window strategy result.
-        if (hasAmount(gateway, bank)
-                && sameReferenceId(gateway, bank)
-                && sameCurrency(gateway, bank)
-                && timestampsWithinWindow(gateway, bank)) {
-
-            return matchingEngine.timeWindowMatch(
-                    gateway.getTransactionId(),
-                    bank.getTransactionId(),
-                    gateway.getReferenceId(),
-                    bank.getReferenceId(),
-                    gateway.getAmount().doubleValue(),
-                    bank.getAmount().doubleValue(),
-                    gateway.getCurrency(),
-                    bank.getCurrency(),
-                    timestamp(gateway),
-                    timestamp(bank)
-            );
-        }
-
-        // Outside five minutes, allow partial amount matching.
+        // Partial amount matching takes priority over time-window matching.
         if (hasAmount(gateway, bank)
                 && sameReferenceId(gateway, bank)
                 && sameCurrency(gateway, bank)
@@ -157,6 +137,26 @@ public class MatchingStrategyDispatcher {
                     && "MATCHED_WITH_DIFFERENCE".equals(result.getStatus())) {
                 return result;
             }
+        }
+
+        if (hasAmount(gateway, bank)
+                && sameReferenceId(gateway, bank)
+                && sameCurrency(gateway, bank)
+                && sameAmount(gateway, bank)
+                && timestampsWithinWindow(gateway, bank)) {
+
+            return matchingEngine.timeWindowMatch(
+                    gateway.getTransactionId(),
+                    bank.getTransactionId(),
+                    gateway.getReferenceId(),
+                    bank.getReferenceId(),
+                    gateway.getAmount().doubleValue(),
+                    bank.getAmount().doubleValue(),
+                    gateway.getCurrency(),
+                    bank.getCurrency(),
+                    timestamp(gateway),
+                    timestamp(bank)
+            );
         }
 
         if (hasAmount(gateway, bank)
@@ -184,6 +184,15 @@ public class MatchingStrategyDispatcher {
 
         return gateway.getReferenceId() != null
                 && gateway.getReferenceId().equals(bank.getReferenceId());
+    }
+
+    private boolean sameReferenceKey(
+            CanonicalTransactionRecord gateway,
+            CanonicalTransactionRecord bank) {
+
+        return gateway.getReferenceKey() != null
+                && bank.getReferenceKey() != null
+                && gateway.getReferenceKey().equals(bank.getReferenceKey());
     }
 
     private boolean sameAmount(
@@ -219,16 +228,8 @@ public class MatchingStrategyDispatcher {
                 && bank.getReferenceKey() != null;
     }
 
-    private boolean sameReferenceKey(
-            CanonicalTransactionRecord gateway,
-            CanonicalTransactionRecord bank) {
-
-        return gateway.getReferenceKey() != null
-                && bank.getReferenceKey() != null
-                && gateway.getReferenceKey().equals(bank.getReferenceKey());
-    }
-
     private String timestamp(CanonicalTransactionRecord transaction) {
+
         return transaction.getEventTimestamp() == null
                 ? null
                 : transaction.getEventTimestamp().toString();
