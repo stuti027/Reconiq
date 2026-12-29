@@ -1,5 +1,6 @@
 package com.reconiq.resolution.service;
 
+import com.reconiq.resolution.api.dto.AnomalyFeatures;
 import com.reconiq.resolution.api.dto.CreateCaseRequest;
 import com.reconiq.resolution.api.dto.UpdateCaseRequest;
 import com.reconiq.resolution.port.CasePersistencePort;
@@ -17,19 +18,24 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class CaseServiceTest {
 
     private InMemoryCasePersistencePort persistencePort;
+    private AnomalyScoringClient anomalyScoringClient;
     private CaseService caseService;
 
     @BeforeEach
     void setUp() {
         persistencePort = new InMemoryCasePersistencePort();
 
+        anomalyScoringClient = mock(AnomalyScoringClient.class);
+
         caseService = new CaseService(
                 persistencePort,
-                mock(AnomalyScoringClient.class),
+                anomalyScoringClient,
                 "http://localhost:8000"
         );
     }
@@ -45,6 +51,50 @@ class CaseServiceTest {
         assertEquals(List.of("EVENT-001", "EVENT-002"), result.transactionIds());
         assertEquals(new BigDecimal("150.00"), result.discrepancyAmount());
         assertEquals(new BigDecimal("0.85"), result.anomalyScore());
+    }
+
+    @Test
+    void createCaseShouldRequireReviewWhenScoringFails() {
+        when(anomalyScoringClient.scoreAndPersist(FEATURES))
+                .thenReturn(Optional.empty());
+
+        CaseSnapshot result = caseService.createCase(
+                createScoredRequest("CASE-001", null));
+
+        assertEquals(0, BigDecimal.ONE.compareTo(result.anomalyScore()));
+        assertEquals(result, persistencePort.findById("CASE-001").orElseThrow());
+    }
+
+    @Test
+    void createCaseShouldNotTrustSuppliedScoreWhenScoringFails() {
+        when(anomalyScoringClient.scoreAndPersist(FEATURES))
+                .thenReturn(Optional.empty());
+
+        CaseSnapshot result = caseService.createCase(
+                createScoredRequest("CASE-001", new BigDecimal("0.10")));
+
+        assertEquals(0, BigDecimal.ONE.compareTo(result.anomalyScore()));
+    }
+
+    @Test
+    void createCaseShouldUseReturnedScoreWhenScoringSucceeds() {
+        when(anomalyScoringClient.scoreAndPersist(FEATURES))
+                .thenReturn(Optional.of(new AnomalyScoringClient.AnomalyResult(
+                        new BigDecimal("0.20"), false, BigDecimal.ZERO,
+                        List.of(), "ISOLATION_FOREST+DBSCAN", "v1")));
+
+        CaseSnapshot result = caseService.createCase(
+                createScoredRequest("CASE-001", null));
+
+        assertEquals(new BigDecimal("0.20"), result.anomalyScore());
+    }
+
+    @Test
+    void createCaseShouldNotCallScoringWithoutFeatures() {
+        CaseSnapshot result = caseService.createCase(createRequest("CASE-001"));
+
+        assertEquals(new BigDecimal("0.85"), result.anomalyScore());
+        verifyNoInteractions(anomalyScoringClient);
     }
 
     @Test
@@ -127,6 +177,21 @@ class CaseServiceTest {
         assertThrows(
                 CaseNotFoundException.class,
                 () -> caseService.deleteCase("UNKNOWN-CASE")
+        );
+    }
+
+    private static final AnomalyFeatures FEATURES = new AnomalyFeatures(
+            "EVENT-001", new BigDecimal("999999.00"), 50,
+            new BigDecimal("9.0"), 50, 1, "TRANSFER");
+
+    private CreateCaseRequest createScoredRequest(
+            String caseId, BigDecimal suppliedScore) {
+        return new CreateCaseRequest(
+                caseId,
+                List.of("EVENT-001", "EVENT-002"),
+                BigDecimal.ZERO,
+                suppliedScore,
+                FEATURES
         );
     }
 

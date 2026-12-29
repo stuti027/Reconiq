@@ -33,7 +33,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+// Port 1 is never listening, so Phase 6 and Phase 4 are always unreachable here.
+@SpringBootTest(properties = {
+        "reconiq.anomaly-service.url=http://127.0.0.1:1",
+        "reconiq.investigation-service.url=http://127.0.0.1:1"
+})
 @AutoConfigureMockMvc
 @Import(ResolutionWorkflowIntegrationTest.TestPortsConfiguration.class)
 class ResolutionWorkflowIntegrationTest {
@@ -79,6 +83,32 @@ class ResolutionWorkflowIntegrationTest {
         assertThat(states(historyAfterDuplicate)).containsExactly("INVESTIGATING", "AUTO_RESOLVED", "CLOSED");
         assertThat(historyAfterDuplicate.path("auditEntries").size())
                 .isEqualTo(initialHistory.path("auditEntries").size());
+    }
+
+    @Test
+    void caseWaitsForReviewWhenAnomalyServiceIsUnreachable() throws Exception {
+        workflowPorts.setDiscrepancyAmount(List.of(TRANSACTION_ID), new BigDecimal("5.00"));
+
+        mockMvc.perform(post("/api/v1/cases")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"caseId":"unscored-case","transactionIds":["%s"],"discrepancyAmount":5.00,
+                                 "sourcePhase":"PHASE_6",
+                                 "anomalyFeatures":{"eventId":"%s","amount":999999.00,"velocity_10_steps":50,
+                                   "amount_zscore_10_steps":9.0,"destination_velocity_10_steps":50,
+                                   "destination_transaction_count":1,"type":"TRANSFER"}}
+                                """.formatted(TRANSACTION_ID, TRANSACTION_ID)))
+                .andExpect(status().isCreated());
+
+        JsonNode result = postCallback(callback(
+                "unscored-case",
+                "RESOLVED",
+                "\"Duplicate transaction\"",
+                "[{\"kind\":\"transaction\",\"ref_id\":\"" + TRANSACTION_ID + "\"}]",
+                "null",
+                1));
+
+        assertThat(result.path("finalState").asText()).isEqualTo("PENDING_REVIEW");
     }
 
     @Test

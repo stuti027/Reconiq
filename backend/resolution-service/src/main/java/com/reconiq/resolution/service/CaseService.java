@@ -35,6 +35,8 @@ public class CaseService {
     private static final Logger log =
             LoggerFactory.getLogger(CaseService.class);
 
+    private static final BigDecimal UNSCORED_ANOMALY_SCORE = BigDecimal.ONE;
+
     private final CasePersistencePort casePersistencePort;
     private final AnomalyScoringClient anomalyScoringClient;
     private final RestClient investigationClient;
@@ -91,9 +93,10 @@ public class CaseService {
                     .scoreAndPersist(request.anomalyFeatures())
                     .orElse(null);
 
-            if (anomalyResult != null) {
-                anomalyScore = anomalyResult.anomalyScore();
-            }
+            // Without a score the case must go to a reviewer, never auto-resolve.
+            anomalyScore = anomalyResult == null
+                    ? UNSCORED_ANOMALY_SCORE
+                    : anomalyResult.anomalyScore();
         }
 
         CaseSnapshot snapshot = new CaseSnapshot(
