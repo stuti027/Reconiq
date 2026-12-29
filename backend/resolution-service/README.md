@@ -37,7 +37,7 @@ resolution requires the anomaly score to be strictly below the configured
 limit, matching the anomaly service's inclusive `>= 0.7` escalation threshold.
 
 Cases may provide `anomalyFeatures` (`amount`, `velocity_10_steps`,
-`amount_zscore_10_steps`, and `type`) when created. The resolution service posts these features to `ANOMALY_SERVICE_URL` (default `http://localhost:8001`) and stores the returned score. If the service is unavailable or returns an invalid score, the case is assigned `1.0` so it requires manual review. Existing requests with an explicit `anomalyScore` remain supported and do not call the anomaly service.
+`amount_zscore_10_steps`, and `type`) when created. The resolution service posts these features to `ANOMALY_SERVICE_URL` (default `http://localhost:8001`; in Docker `http://anomaly-service:8001`) and stores the returned score. If the service is unavailable or returns an invalid score, the case is assigned `1.0` so it requires manual review. Existing requests with an explicit `anomalyScore` remain supported and do not call the anomaly service.
 
 ## HTTP API
 
