@@ -15,7 +15,6 @@ import {
   statusTone,
   sumCounts,
   unavailableMessage,
-  type AnomaliesSummary,
   type CountGroup,
   type EvidenceView,
   type InvestigationDetail,
@@ -95,13 +94,8 @@ export default function Investigations() {
     void refreshToken;
     return apiFetch<InvestigationStats>("/api/reporting/investigations/stats");
   }, [refreshToken]);
-  const loadAnomalies = useCallback(() => {
-    void refreshToken;
-    return apiFetch<AnomaliesSummary>("/api/reporting/anomalies/summary");
-  }, [refreshToken]);
 
   const statsState = usePolling(loadStats, 30000);
-  const anomaliesState = usePolling(loadAnomalies, 30000);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -206,13 +200,11 @@ export default function Investigations() {
   }
 
   const stats = statsState.data;
-  const anomalies = anomaliesState.data;
   const totalPages =
     list && list.size > 0 ? Math.ceil(list.total / list.size) : 0;
   const rangeStart = list && list.total > 0 ? list.page * list.size + 1 : 0;
   const rangeEnd = list ? Math.min(list.total, (list.page + 1) * list.size) : 0;
   const endToEnd = stats?.endToEnd;
-  const anomalyValue = anomalies?.anomalies;
 
   return (
     <div className="investigations-page">
@@ -453,41 +445,6 @@ export default function Investigations() {
               </div>
             </div>
           </>
-        )}
-      </section>
-
-      <section className="page-section" aria-labelledby="anomalies-heading">
-        <h2 id="anomalies-heading">Anomalies</h2>
-        {anomaliesState.error && (
-          <p className="form-error" role="alert">
-            {anomaliesState.error}
-          </p>
-        )}
-        {anomaliesState.loading && !anomalies && <p>Loading anomaly summary…</p>}
-        {anomalies && (
-          <div className="section-grid">
-            <KpiTile
-              title="Cases from anomalies"
-              value={anomalies.casesFromAnomalies}
-              subtitle="Investigation cases with source phase Phase 6"
-            />
-            <ChartCard
-              title="Anomaly data"
-              subtitle="Availability reported by the investigations API"
-            >
-              {anomalyValue && isUnavailable(anomalyValue) ? (
-                <EmptyState
-                  title={formatLabel(anomalyValue.reason)}
-                  message={unavailableMessage(anomalyValue.reason)}
-                />
-              ) : (
-                <EmptyState
-                  title="Anomaly details"
-                  message="The summary did not include an anomaly breakdown."
-                />
-              )}
-            </ChartCard>
-          </div>
         )}
       </section>
 

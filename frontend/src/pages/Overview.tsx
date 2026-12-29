@@ -20,6 +20,7 @@ import { EmptyState } from "../components/EmptyState";
 import { KpiTile } from "../components/KpiTile";
 import { StatusText } from "../components/StatusText";
 import { usePolling } from "../lib/usePolling";
+import { fetchAnomaliesSummary, type AnomaliesSummary } from "../contract/anomalies";
 import { formatAge, formatCount, formatDay, formatIstTime, formatRate } from "../contract/display";
 import {
   fetchFunnel,
@@ -192,7 +193,7 @@ interface CheckRow {
 }
 
 /** Wireframe 02 "Attention needed": a fixed list of checks, each with its value; green when fine. */
-function attentionRows(o: OverviewResponse, services: ServiceHealth[]): CheckRow[] {
+function attentionRows(o: OverviewResponse, services: ServiceHealth[], anomalies: AnomaliesSummary | null): CheckRow[] {
   const countRow = (label: string, value: Maybe<number>, badLevel: Level, to: string): CheckRow =>
     isUnavailable(value)
       ? { label, value: NOT_AVAILABLE, level: "muted", title: reasonText(value.reason), to }
@@ -216,11 +217,16 @@ function attentionRows(o: OverviewResponse, services: ServiceHealth[]): CheckRow
       ? { label: "Normalization guard tripped", value: details.guard_tripped ? "Yes" : "No", level: details.guard_tripped ? "danger" : "ok" }
       : { label: "Normalization guard tripped", value: "Unknown", level: "muted", title: phase2 ? reasonText(phase2.reason) || "Phase 2 didn't report it" : undefined };
 
+  const flagged: CheckRow = anomalies
+    ? countRow("Flagged anomalies", isUnavailable(anomalies.anomalies) ? anomalies.anomalies : anomalies.anomalies.flagged, "warning", "/investigations")
+    : { label: "Flagged anomalies", value: "Unknown", level: "muted", to: "/investigations" };
+
   return [
     countRow("Unmapped statuses (UNKNOWN)", o.unmappedStatuses, "warning", "/transactions"),
     waiting,
     oldest,
     countRow("Failed investigations (24 h)", o.failedLast24h, "danger", "/investigations"),
+    flagged,
     guard,
   ];
 }
@@ -296,6 +302,7 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
   const overview = usePolling(fetchOverview, POLL_MS);
   const funnel = usePolling(fetchFunnel, POLL_MS);
   const health = usePolling(fetchHealth, POLL_MS);
+  const anomalies = usePolling(fetchAnomaliesSummary, POLL_MS);
 
   const canOpen = (path: string) =>
     navigationItems.some((item) => item.path === path && item.allowedRoles.includes(role));
@@ -383,7 +390,7 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
 
         <ChartCard title="Attention needed" subtitle="Click to open">
           {o ? (
-            <AttentionList rows={attentionRows(o, services)} canOpen={canOpen} />
+            <AttentionList rows={attentionRows(o, services, anomalies.data)} canOpen={canOpen} />
           ) : (
             <p className="ov-muted">{overview.error ?? "Loading..."}</p>
           )}

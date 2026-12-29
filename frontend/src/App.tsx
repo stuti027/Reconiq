@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { RequireAuth } from "./auth/RequireAuth";
 import { AppLayout } from "./components/AppLayout";
+import AnomaliesSection from "./pages/AnomaliesSection";
 import Investigations from "./pages/Investigations";
 import Login from "./pages/Login";
 import Overview from "./pages/Overview";
@@ -16,7 +17,15 @@ export default function App() {
           <Route path="/" element={<Navigate to="/overview" replace />} />
           <Route path="/overview" element={<Overview />} />
           <Route path="/transactions" element={<Transactions />} />
-          <Route path="/investigations" element={<Investigations />} />
+          <Route
+            path="/investigations"
+            element={
+              <>
+                <Investigations />
+                <AnomaliesSection />
+              </>
+            }
+          />
           <Route path="/review" element={<Review />} />
           <Route path="/audit" element={<Audit />} />
         </Route>
