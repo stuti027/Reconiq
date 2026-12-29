@@ -1,3 +1,4 @@
+
 package com.reconciliation.service;
 
 import com.reconciliation.model.MatchingResult;
@@ -15,6 +16,30 @@ public class OneToManyMatchingService {
             List<String> bankReferenceIds,
             List<Double> bankAmounts,
             String bankCurrency) {
+
+        return match(
+                gatewayTransactionId,
+                gatewayReferenceId,
+                gatewayAmount,
+                gatewayCurrency,
+                bankTransactionIds,
+                bankReferenceIds,
+                bankAmounts,
+                bankCurrency,
+                false
+        );
+    }
+
+    public MatchingResult match(
+            String gatewayTransactionId,
+            String gatewayReferenceId,
+            double gatewayAmount,
+            String gatewayCurrency,
+            List<String> bankTransactionIds,
+            List<String> bankReferenceIds,
+            List<Double> bankAmounts,
+            String bankCurrency,
+            boolean allowDifferentReferences) {
 
         if (bankTransactionIds == null ||
                 bankReferenceIds == null ||
@@ -60,16 +85,18 @@ public class OneToManyMatchingService {
                 gatewayAmount - totalBankAmount;
 
         boolean amountMatches =
-                gatewayAmount == totalBankAmount;
+                Math.abs(amountDifference) < 0.005;
 
         boolean referenceMatches = true;
 
-        for (String referenceId : bankReferenceIds) {
-            if (gatewayReferenceId == null ||
-                    !gatewayReferenceId.equals(referenceId)) {
+        if (!allowDifferentReferences) {
+            for (String referenceId : bankReferenceIds) {
+                if (gatewayReferenceId == null ||
+                        !gatewayReferenceId.equals(referenceId)) {
 
-                referenceMatches = false;
-                break;
+                    referenceMatches = false;
+                    break;
+                }
             }
         }
 
@@ -99,7 +126,9 @@ public class OneToManyMatchingService {
                 discrepancyDetails.append("; ");
             }
 
-            discrepancyDetails.append("Total settlement amount mismatch");
+            discrepancyDetails.append(
+                    "Total settlement amount mismatch"
+            );
         }
 
         if (!currencyMatches) {

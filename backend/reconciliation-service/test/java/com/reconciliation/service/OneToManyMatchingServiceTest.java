@@ -1,3 +1,4 @@
+
 package com.reconciliation.service;
 
 import com.reconciliation.model.MatchingResult;
@@ -37,6 +38,30 @@ class OneToManyMatchingServiceTest {
     }
 
     @Test
+    void shouldMatchSplitSettlementWhenReferencesDiffer() {
+
+        MatchingResult result = matchingService.match(
+                "TXN-SPLIT-SETTLEMENT-001",
+                "GATEWAY-REF-001",
+                10000.00,
+                "INR",
+                List.of("BANK-PART-001", "BANK-PART-002"),
+                List.of("BANK-REF-001", "BANK-REF-002"),
+                List.of(6000.00, 4000.00),
+                "INR",
+                true
+        );
+
+        assertEquals("MATCHED", result.getStatus());
+        assertEquals("1_TO_MANY", result.getMatchingStrategy());
+        assertEquals(0.0, result.getAmountDifference());
+        assertEquals(
+                "BANK-PART-001,BANK-PART-002",
+                result.getBankTransactionId()
+        );
+    }
+
+    @Test
     void shouldNotMatchWhenTotalBankAmountIsDifferent() {
 
         MatchingResult result = matchingService.match(
@@ -60,7 +85,7 @@ class OneToManyMatchingServiceTest {
     }
 
     @Test
-    void shouldNotMatchWhenBankReferenceIsDifferent() {
+    void shouldNotMatchWhenBankReferenceIsDifferentAndOverrideIsDisabled() {
 
         MatchingResult result = matchingService.match(
                 "TXN-SPLIT-001",

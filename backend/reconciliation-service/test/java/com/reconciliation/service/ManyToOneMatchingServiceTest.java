@@ -1,3 +1,4 @@
+
 package com.reconciliation.service;
 
 import com.reconciliation.model.MatchingResult;
@@ -34,6 +35,30 @@ class ManyToOneMatchingServiceTest {
     }
 
     @Test
+    void shouldMatchSplitSettlementWhenReferencesDiffer() {
+
+        MatchingResult result = matchingService.match(
+                List.of("GATEWAY-PART-001", "GATEWAY-PART-002"),
+                List.of("GATEWAY-REF-001", "GATEWAY-REF-002"),
+                List.of(4000.00, 6000.00),
+                "INR",
+                "BANK-COMBINED-001",
+                "BANK-REF-001",
+                10000.00,
+                "INR",
+                true
+        );
+
+        assertEquals("MATCHED", result.getStatus());
+        assertEquals("MANY_TO_1", result.getMatchingStrategy());
+        assertEquals(0.0, result.getAmountDifference());
+        assertEquals(
+                "GATEWAY-PART-001,GATEWAY-PART-002",
+                result.getGatewayTransactionId()
+        );
+    }
+
+    @Test
     void shouldNotMatchWhenTotalGatewayAmountIsDifferent() {
 
         MatchingResult result = matchingService.match(
@@ -57,7 +82,7 @@ class ManyToOneMatchingServiceTest {
     }
 
     @Test
-    void shouldNotMatchWhenGatewayReferenceIsDifferent() {
+    void shouldNotMatchWhenGatewayReferenceIsDifferentAndOverrideIsDisabled() {
 
         MatchingResult result = matchingService.match(
                 List.of("TXN001", "TXN002"),

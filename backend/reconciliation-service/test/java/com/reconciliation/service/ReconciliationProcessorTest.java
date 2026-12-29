@@ -1,7 +1,9 @@
+
 package com.reconciliation.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -201,9 +203,123 @@ class ReconciliationProcessorTest {
                 results.get(0).getBankTransactionId()
         );
 
-        assertEquals(true, state.isReconciled(gateway.getEventId()));
-        assertEquals(true, state.isReconciled(matchingBank.getEventId()));
-        assertEquals(false, state.isReconciled(extraBank.getEventId()));
+        assertTrue(state.isReconciled(gateway.getEventId()));
+        assertTrue(state.isReconciled(matchingBank.getEventId()));
+        assertFalse(state.isReconciled(extraBank.getEventId()));
+    }
+
+    @Test
+    void shouldMatchOneGatewayTransactionWithTwoBankSettlementParts() {
+
+        CanonicalTransactionRecord gateway = transaction(
+                "event-gateway-split-001",
+                "GATEWAY-SPLIT-001",
+                "PAYMENT_GATEWAY",
+                "GATEWAY-REF-001",
+                "10000.00"
+        );
+
+        CanonicalTransactionRecord bankPartOne = transaction(
+                "event-bank-split-001",
+                "BANK-PART-001",
+                "BANK",
+                "BANK-REF-001",
+                "6000.00"
+        );
+
+        CanonicalTransactionRecord bankPartTwo = transaction(
+                "event-bank-split-002",
+                "BANK-PART-002",
+                "BANK",
+                "BANK-REF-002",
+                "4000.00"
+        );
+
+        gateway.setSettlementId("SET-SPLIT-001");
+        bankPartOne.setSettlementId("SET-SPLIT-001");
+        bankPartTwo.setSettlementId("SET-SPLIT-001");
+
+        state.addBankTransaction(bankPartOne);
+        state.addBankTransaction(bankPartTwo);
+
+        List<MatchingResult> results =
+                processor.process(gateway, state);
+
+        assertFalse(results.isEmpty());
+
+        MatchingResult result = results.get(0);
+
+        assertEquals("MATCHED", result.getStatus());
+        assertEquals("1_TO_MANY", result.getMatchingStrategy());
+        assertEquals(
+                "GATEWAY-SPLIT-001",
+                result.getGatewayTransactionId()
+        );
+        assertEquals(
+                "BANK-PART-001,BANK-PART-002",
+                result.getBankTransactionId()
+        );
+
+        assertTrue(state.isReconciled(gateway.getEventId()));
+        assertTrue(state.isReconciled(bankPartOne.getEventId()));
+        assertTrue(state.isReconciled(bankPartTwo.getEventId()));
+    }
+
+    @Test
+    void shouldMatchTwoGatewaySettlementPartsWithOneBankTransaction() {
+
+        CanonicalTransactionRecord gatewayPartOne = transaction(
+                "event-gateway-many-001",
+                "GATEWAY-PART-001",
+                "PAYMENT_GATEWAY",
+                "GATEWAY-REF-001",
+                "4000.00"
+        );
+
+        CanonicalTransactionRecord gatewayPartTwo = transaction(
+                "event-gateway-many-002",
+                "GATEWAY-PART-002",
+                "PAYMENT_GATEWAY",
+                "GATEWAY-REF-002",
+                "6000.00"
+        );
+
+        CanonicalTransactionRecord bank = transaction(
+                "event-bank-many-001",
+                "BANK-COMBINED-001",
+                "BANK",
+                "BANK-REF-001",
+                "10000.00"
+        );
+
+        gatewayPartOne.setSettlementId("SET-MANY-001");
+        gatewayPartTwo.setSettlementId("SET-MANY-001");
+        bank.setSettlementId("SET-MANY-001");
+
+        state.addGatewayTransaction(gatewayPartOne);
+        state.addGatewayTransaction(gatewayPartTwo);
+
+        List<MatchingResult> results =
+                processor.process(bank, state);
+
+        assertFalse(results.isEmpty());
+
+        MatchingResult result = results.get(0);
+
+        assertEquals("MATCHED", result.getStatus());
+        assertEquals("MANY_TO_1", result.getMatchingStrategy());
+        assertEquals(
+                "GATEWAY-PART-001,GATEWAY-PART-002",
+                result.getGatewayTransactionId()
+        );
+        assertEquals(
+                "BANK-COMBINED-001",
+                result.getBankTransactionId()
+        );
+
+        assertTrue(state.isReconciled(gatewayPartOne.getEventId()));
+        assertTrue(state.isReconciled(gatewayPartTwo.getEventId()));
+        assertTrue(state.isReconciled(bank.getEventId()));
     }
 
     private CanonicalTransactionRecord transaction(
