@@ -297,6 +297,42 @@ The API loads the Isolation Forest and DBSCAN model artifacts during startup.
 
 ---
 
+## Docker
+
+`docker-compose.phase8.yml` in the repository root builds and runs this service with the team stack; its header lists the
+command. The port is not published, because the API has no login. Other services reach it at
+`http://anomaly-service:8001`. Migrations are applied at start.
+
+The trained models are not in Git or in the image. They are mounted read-only from these folders:
+
+| Files | Folder | Setting to use another folder |
+|---|---|---|
+| `iforest_paysim_v1.joblib`, `dbscan_paysim_v1.joblib`, `pattern_thresholds_v1.json` | `models/` | `ANOMALY_MODELS_DIR` |
+| `paysim_eval.json` | `benchmarks/results/` | `ANOMALY_EVALUATION_DIR` |
+
+To create them, put the PaySim CSV (`PS_20174392719_1491204439457_log.csv`) in `data/paysim/` and run, from the
+repository root:
+
+```powershell
+python benchmarks/train_paysim.py
+cd anomaly-service
+python run_pipeline.py --sample-size 10000
+```
+
+Train with the same scikit-learn version as the image, which these commands show:
+
+```powershell
+docker build -t reconiq-anomaly-check anomaly-service
+docker run --rm reconiq-anomaly-check python -c "import sklearn; print(sklearn.__version__)"
+```
+
+Loading a model file can run code in it, so mount only files you trained yourself.
+
+If a model is missing, the container logs the reason and keeps trying. Until it is healthy, the Resolution Service gives
+every case that needs a score `1.0`, so it waits for a reviewer.
+
+---
+
 # 7. Run the Resolution Service
 
 Phase 6 integrates with the Resolution Service to create resolution cases and forward detected anomalies to Phase 4.

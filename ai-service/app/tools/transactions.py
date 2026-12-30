@@ -76,6 +76,22 @@ def get_transaction_group(
         return _fetch(own_conn, key, value)
 
 
+def find_transaction_id(event_id: str) -> str | None:
+    """The transaction_id of one canonical event, or None when there is no such event.
+
+    A case's `transaction_ids` hold transaction_ids when Phase 3 opened it and event_ids when Phase 6 did
+    (Phase 6 scores single events). This turns the second kind into the first.
+    """
+    if "\x00" in event_id:
+        return None
+    with connect() as conn:
+        conn.read_only = True
+        row = conn.execute(
+            "SELECT transaction_id FROM normalization.canonical_transactions WHERE event_id = %s", (event_id,)
+        ).fetchone()
+    return row[0] if row else None
+
+
 def _fetch(conn: psycopg.Connection, key: str, value: str) -> list[dict[str, Any]]:
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(_QUERIES[key], (value,))

@@ -3,9 +3,12 @@ package com.reconiq.resolution;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.reconiq.resolution.port.CanonicalAmountPort;
+import com.reconiq.resolution.port.CanonicalStatusPort;
 import com.reconiq.resolution.port.CasePersistencePort;
 import com.reconiq.resolution.port.CaseSnapshot;
 import com.reconiq.resolution.port.CaseState;
+import com.reconiq.resolution.port.InvestigationRequest;
+import com.reconiq.resolution.port.InvestigationRequestPort;
 import com.reconiq.resolution.port.ResolutionHistoryPort;
 import com.reconiq.resolution.port.TransitionRecord;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +26,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -33,7 +37,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+// Port 1 is never listening, so Phase 6 and Phase 4 are always unreachable here.
+@SpringBootTest(properties = {
+        "reconiq.anomaly-service.url=http://127.0.0.1:1",
+        "reconiq.investigation-service.url=http://127.0.0.1:1"
+})
 @AutoConfigureMockMvc
 @Import(ResolutionWorkflowIntegrationTest.TestPortsConfiguration.class)
 class ResolutionWorkflowIntegrationTest {
@@ -48,6 +56,9 @@ class ResolutionWorkflowIntegrationTest {
 
     @Autowired
     private TestWorkflowPorts workflowPorts;
+
+    @Autowired
+    private InvestigationRequestPort investigationRequests;
 
     @BeforeEach
     void resetPorts() {
@@ -82,6 +93,50 @@ class ResolutionWorkflowIntegrationTest {
     }
 
     @Test
+    void caseWaitsForReviewWhenItsAmountCannotBeConfirmed() throws Exception {
+        // One-sided, like most Phase 3 cases: nothing on the other side to compare with.
+        workflowPorts.save(new CaseSnapshot("one-sided-case", CaseState.OPEN, List.of("txn-one-sided"),
+                BigDecimal.ZERO, BigDecimal.ZERO));
+
+        JsonNode result = postCallback(callback(
+                "one-sided-case",
+                "RESOLVED",
+                "\"Bank record missing\"",
+                "[{\"kind\":\"transaction\",\"ref_id\":\"evt-1\"}]",
+                "null",
+                1).replace(TRANSACTION_ID, "txn-one-sided"));
+
+        assertThat(result.path("finalState").asText()).isEqualTo("PENDING_REVIEW");
+        assertThat(states(getHistory("one-sided-case"))).containsExactly("INVESTIGATING", "PENDING_REVIEW");
+    }
+
+    @Test
+    void caseWaitsForReviewWhenAnomalyServiceIsUnreachable() throws Exception {
+        workflowPorts.setDiscrepancyAmount(List.of(TRANSACTION_ID), new BigDecimal("5.00"));
+
+        mockMvc.perform(post("/api/v1/cases")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"caseId":"unscored-case","transactionIds":["%s"],"discrepancyAmount":5.00,
+                                 "sourcePhase":"PHASE_6",
+                                 "anomalyFeatures":{"eventId":"%s","amount":999999.00,"velocity_10_steps":50,
+                                   "amount_zscore_10_steps":9.0,"destination_velocity_10_steps":50,
+                                   "destination_transaction_count":1,"type":"TRANSFER"}}
+                                """.formatted(TRANSACTION_ID, TRANSACTION_ID)))
+                .andExpect(status().isCreated());
+
+        JsonNode result = postCallback(callback(
+                "unscored-case",
+                "RESOLVED",
+                "\"Duplicate transaction\"",
+                "[{\"kind\":\"transaction\",\"ref_id\":\"" + TRANSACTION_ID + "\"}]",
+                "null",
+                1));
+
+        assertThat(result.path("finalState").asText()).isEqualTo("PENDING_REVIEW");
+    }
+
+    @Test
     void lowConfidenceCallbackCanBeApprovedAndHistoryContainsEveryTransition() throws Exception {
         seedCase("approval-case", "8.00", "0.30");
         JsonNode callbackResult = postCallback(callback(
@@ -108,6 +163,25 @@ class ResolutionWorkflowIntegrationTest {
         assertThat(entries.get(2).path("reason").asText()).isEqualTo("verified");
         assertThat(entries.get(3).path("fromState").asText()).isEqualTo("APPROVED");
         assertThat(entries.get(3).path("actor").asText()).isEqualTo("supervisor-1");
+    }
+
+    @Test
+    void approvalAndRejectionWithoutANoteAreRefusedAndChangeNothing() throws Exception {
+        seedCase("note-case", "8.00", "0.30");
+        postCallback(callback("note-case", "LOW_CONFIDENCE", "\"Possible duplicate\"", "[]", "null", 1));
+
+        for (String notes : List.of("", ",\"notes\":null", ",\"notes\":\"\"", ",\"notes\":\"   \"")) {
+            mockMvc.perform(post("/api/v1/workflows/note-case/approve")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"reviewerId\":\"asha\",\"action\":\"LEDGER_ADJUSTMENT\"" + notes + "}"))
+                    .andExpect(status().isUnprocessableEntity());
+            mockMvc.perform(post("/api/v1/workflows/note-case/reject")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"reviewerId\":\"asha\",\"closeImmediately\":true" + notes + "}"))
+                    .andExpect(status().isUnprocessableEntity());
+        }
+
+        assertThat(states(getHistory("note-case"))).containsExactly("INVESTIGATING", "PENDING_REVIEW");
     }
 
     @Test
@@ -139,6 +213,11 @@ class ResolutionWorkflowIntegrationTest {
         assertThat(entries.get(2).path("actor").asText()).isEqualTo("supervisor-2");
         assertThat(entries.get(3).path("fromState").asText()).isEqualTo("REJECTED");
         assertThat(entries.get(3).path("reason").asText()).isEqualTo("collect additional evidence");
+        assertThat(investigationRequests.findByCaseId("reopen-case").orElseThrow().reopenCount()).isEqualTo(1);
+
+        // The new result is handled like a first one.
+        assertThat(postCallback(callback("reopen-case", "LOW_CONFIDENCE", "\"Possible duplicate\"", "[]", "null", 1))
+                .path("finalState").asText()).isEqualTo("PENDING_REVIEW");
     }
 
     private void seedCase(String caseId, String amount, String anomalyScore) {
@@ -150,6 +229,7 @@ class ResolutionWorkflowIntegrationTest {
                 new BigDecimal(amount),
                 new BigDecimal(anomalyScore)));
         workflowPorts.setDiscrepancyAmount(transactionIds, new BigDecimal(amount));
+        investigationRequests.save(new InvestigationRequest(caseId, "PHASE_3", transactionIds, Map.of(), 0));
     }
 
     private JsonNode postCallback(String payload) throws Exception {
@@ -225,6 +305,12 @@ class ResolutionWorkflowIntegrationTest {
         @Primary
         CanonicalAmountPort workflowCanonicalAmountPort(TestWorkflowPorts ports) {
             return ports.canonicalAmountPort();
+        }
+
+        @Bean
+        @Primary
+        CanonicalStatusPort workflowCanonicalStatusPort() {
+            return transactionIds -> true;
         }
     }
 

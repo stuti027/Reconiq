@@ -10,6 +10,8 @@ class InvestigationRequest(BaseModel):
     source_phase: Literal["PHASE_3", "PHASE_6"]
     transaction_ids: list[str] = Field(min_length=1)
     context: dict[str, Any] = Field(default_factory=dict)
+    # How often a reviewer has reopened the case. A higher number than before asks for a new investigation.
+    reopen_count: int = Field(default=0, ge=0)
 
 
 class InvestigateAck(BaseModel):

@@ -129,6 +129,10 @@ different Linux base than `postgres:16-alpine`, and text indexes on the old volu
 | `GET /metrics` | Cases by stage, results by status, `FAILED` by reason, deliveries pending, Gemini reasoning calls, average passes per case, and the worker's counts since start |
 
 Request body: `{"case_id": "...", "source_phase": "PHASE_3" | "PHASE_6", "transaction_ids": ["..."], "context": {}}`.
+`transaction_ids` takes canonical `event_id`s (what Phase 3 and Phase 6 send) or `transaction_id`s. For an
+event, every row of its transaction is read.
+Phase 5 adds `"reopen_count"` (default 0) when a reviewer reopened the case. A higher number than before starts a new
+investigation (`202 accepted`) and drops the old result, also from the past cases; the same or a lower number is a resend.
 The result sent to Phase 5 is `InvestigationResult` in `app/result.py` (`schema_version` 1).
 
 ## Tests

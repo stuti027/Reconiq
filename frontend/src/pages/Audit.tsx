@@ -59,6 +59,27 @@ function integrityOf(record: AuditRecord, result: AuditVerifyResult | null): { t
   return { text: "not checked after the failure", className: "au-muted" };
 }
 
+/** The failed check in words: which record, or what is wrong with the trail as a whole. */
+function failureText(result: AuditVerifyResult): string {
+  const { problem, firstFailedId } = result;
+  const checked = `(${formatCount(result.checked)} checked)`;
+  if (problem === "HISTORY_ROLLED_BACK") return `The audit database was emptied or restored to an older copy ${checked}`;
+  if (problem === "CHECKPOINT_NOT_CONFIGURED") {
+    return `Not confirmed: no checkpoint is set up, so a deleted or restored trail would go unnoticed ${checked}`;
+  }
+  if (problem === "CHECKPOINT_MISSING" || problem === "CHECKPOINT_INVALID" || problem === "CHECKPOINT_UNAVAILABLE") {
+    return `Not confirmed: the checkpoint outside the database is missing, altered or unreadable ${checked}`;
+  }
+  if (firstFailedId == null) {
+    return problem === "RECORDS_MISSING"
+      ? `The newest records are missing ${checked}`
+      : `The signed end of the trail is missing or altered ${checked}`;
+  }
+  if (problem === "RECORDS_MISSING") return `Records are missing before #${firstFailedId} ${checked}`;
+  if (problem === "ORDER_CHANGED") return `Records are out of order from #${firstFailedId} ${checked}`;
+  return `First failing record: #${firstFailedId} ${checked}`;
+}
+
 function Filters({ filters, onChange }: { filters: AuditFilters; onChange: (f: AuditFilters) => void }) {
   const [fromDay, setFromDay] = useState("");
   const [toDay, setToDay] = useState("");
@@ -147,8 +168,8 @@ function AuditBody() {
     ? verifyError
     : verify
       ? verify.passed
-        ? "Every record's hash and signature verified"
-        : `First failing record: #${verify.firstFailedId} (${formatCount(verify.checked)} checked)`
+        ? "Every record verified, and none are missing"
+        : failureText(verify)
       : "Press \"Run integrity check\"";
 
   return (

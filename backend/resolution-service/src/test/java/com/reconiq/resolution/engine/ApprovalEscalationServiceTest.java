@@ -6,6 +6,7 @@ import com.reconiq.resolution.port.CaseState;
 import com.reconiq.resolution.port.ResolutionAction;
 import com.reconiq.resolution.port.ResolutionHistoryPort;
 import com.reconiq.resolution.port.TransitionRecord;
+import com.reconiq.resolution.service.InvestigationSubmitter;
 import com.reconiq.resolution.workflow.IllegalStateTransitionException;
 import com.reconiq.resolution.workflow.StateTransitionEngine;
 import org.junit.jupiter.api.Test;
@@ -78,6 +79,7 @@ class ApprovalEscalationServiceTest {
         TransitionRecord record = context.history.findByCaseId(CASE_ID).get(0);
         assertThat(record.actor()).isEqualTo("investigator-1");
         assertThat(record.reason()).isEqualTo("New evidence received");
+        verify(context.investigationSubmitter).resubmit(reopened);
     }
 
     @Test
@@ -122,12 +124,14 @@ class ApprovalEscalationServiceTest {
         private final InMemoryCases cases = new InMemoryCases();
         private final InMemoryHistory history = new InMemoryHistory();
         private final ResolutionActionExecutor actionExecutor = mock(ResolutionActionExecutor.class);
+        private final InvestigationSubmitter investigationSubmitter = mock(InvestigationSubmitter.class);
         private final ApprovalEscalationService service;
 
         private TestContext(CaseState initialState) {
             cases.save(snapshot(initialState));
             StateTransitionEngine transitionEngine = new StateTransitionEngine(cases, history);
-            service = new ApprovalEscalationService(cases, history, transitionEngine, actionExecutor);
+            service = new ApprovalEscalationService(
+                    cases, history, transitionEngine, actionExecutor, investigationSubmitter);
         }
     }
 

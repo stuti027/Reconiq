@@ -69,6 +69,7 @@ public class PendingReconciliationFinalizer {
             }
 
             try {
+
                 if (!pendingRepository.tryClaimGroup(groupKey)) {
                     continue;
                 }
@@ -82,6 +83,7 @@ public class PendingReconciliationFinalizer {
                 finalizeGroup(pending);
 
             } catch (Exception exception) {
+
                 log.error(
                         "Failed to finalize pending reconciliation group {}",
                         groupKey,
@@ -99,10 +101,12 @@ public class PendingReconciliationFinalizer {
                 findGroupTransactions(pending, state);
 
         if (groupTransactions.isEmpty()) {
+
             log.warn(
                     "No matching-state transaction found for pending group {}",
                     groupKey(pending)
             );
+
             return;
         }
 
@@ -172,11 +176,13 @@ public class PendingReconciliationFinalizer {
                 phaseThreeCaseClient.createCase(unmatchedResult);
 
         if (!caseCreated) {
+
             log.warn(
                     "Phase 5 handoff failed for pending group {}. " +
                     "The group remains pending for retry.",
                     groupKey(pending)
             );
+
             return;
         }
 
@@ -284,43 +290,84 @@ public class PendingReconciliationFinalizer {
     private MatchingResult createUnmatchedGroupResult(
             List<CanonicalTransactionRecord> transactions) {
 
-        List<String> gatewayIds = transactions.stream()
-                .filter(transaction ->
-                        "PAYMENT_GATEWAY".equals(transaction.getSource()))
-                .map(CanonicalTransactionRecord::getTransactionId)
-                .filter(id -> id != null && !id.isBlank())
-                .distinct()
-                .sorted()
-                .toList();
+        List<CanonicalTransactionRecord> gateways =
+                transactions.stream()
+                        .filter(transaction ->
+                                "PAYMENT_GATEWAY".equals(
+                                        transaction.getSource()))
+                        .toList();
 
-        List<String> bankIds = transactions.stream()
-                .filter(transaction ->
-                        "BANK".equals(transaction.getSource()))
-                .map(CanonicalTransactionRecord::getTransactionId)
-                .filter(id -> id != null && !id.isBlank())
-                .distinct()
-                .sorted()
-                .toList();
+        List<CanonicalTransactionRecord> banks =
+                transactions.stream()
+                        .filter(transaction ->
+                                "BANK".equals(transaction.getSource()))
+                        .toList();
 
-        if (gatewayIds.isEmpty() && bankIds.isEmpty()) {
+        List<String> gatewayTransactionIds =
+                gateways.stream()
+                        .map(CanonicalTransactionRecord::getTransactionId)
+                        .filter(id -> id != null && !id.isBlank())
+                        .distinct()
+                        .sorted()
+                        .toList();
+
+        List<String> bankTransactionIds =
+                banks.stream()
+                        .map(CanonicalTransactionRecord::getTransactionId)
+                        .filter(id -> id != null && !id.isBlank())
+                        .distinct()
+                        .sorted()
+                        .toList();
+
+        List<String> gatewayEventIds =
+                gateways.stream()
+                        .map(CanonicalTransactionRecord::getEventId)
+                        .filter(id -> id != null && !id.isBlank())
+                        .distinct()
+                        .sorted()
+                        .toList();
+
+        List<String> bankEventIds =
+                banks.stream()
+                        .map(CanonicalTransactionRecord::getEventId)
+                        .filter(id -> id != null && !id.isBlank())
+                        .distinct()
+                        .sorted()
+                        .toList();
+
+        if (gatewayEventIds.isEmpty() && bankEventIds.isEmpty()) {
             throw new IllegalStateException(
-                    "Cannot create unmatched result without transaction IDs"
+                    "Cannot create unmatched result without canonical event IDs"
             );
         }
 
-        return new MatchingResult(
+        MatchingResult result = new MatchingResult(
                 "UNMATCHED",
-                gatewayIds.isEmpty()
+                gatewayTransactionIds.isEmpty()
                         ? null
-                        : String.join(",", gatewayIds),
-                bankIds.isEmpty()
+                        : String.join(",", gatewayTransactionIds),
+                bankTransactionIds.isEmpty()
                         ? null
-                        : String.join(",", bankIds),
+                        : String.join(",", bankTransactionIds),
                 "NO_MATCH",
                 0.0,
                 0,
                 "No complete reconciliation match was found before the settlement waiting period expired"
         );
+
+        result.setGatewayEventId(
+                gatewayEventIds.isEmpty()
+                        ? null
+                        : String.join(",", gatewayEventIds)
+        );
+
+        result.setBankEventId(
+                bankEventIds.isEmpty()
+                        ? null
+                        : String.join(",", bankEventIds)
+        );
+
+        return result;
     }
 
     private Set<String> resolveMatchedEventIds(
@@ -377,6 +424,7 @@ public class PendingReconciliationFinalizer {
         Set<String> eventIds = new HashSet<>();
 
         for (CanonicalTransactionRecord transaction : transactions) {
+
             if (transaction != null
                     && transaction.getEventId() != null) {
                 eventIds.add(transaction.getEventId());

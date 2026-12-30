@@ -1,0 +1,128 @@
+# Phase 8 on top of the team stack: governance-service (audit trail), resolution-service (Phase 5), so that a review in
+# the dashboard closes the case and is audited, and anomaly-service (Phase 6), which scores cases. An override file, like
+# docker-compose.phase7.yml.
+# From the repo root, with login and the dashboard:
+#
+#   docker compose -f docker-compose.yml -f ai-service/docker-compose.ai-service.yml -f docker-compose.phase7.yml \
+#     -f docker-compose.keycloak.yml -f docker-compose.phase8.yml up -d --build
+#
+# Set these in .env first (gitignored):
+#   AUDIT_SIGNING_PRIVATE_KEY_PATH   the RSA key file on this machine (.env.example shows how to create it). Keep the
+#                                    same key: records signed with another key no longer verify.
+#   REPORTING_AUDIT_ENABLED=true     so approvals, rejections and reopens are written to the audit trail
+#   VITE_AUDIT_SOURCE=api            so the dashboard's audit page shows the real trail
+#   and the Keycloak login settings listed in docker-compose.phase7.yml.
+#
+# The key is mounted read-only as a Compose secret. It is never copied into the image or passed as an environment
+# variable. On Linux the file must be readable by the container's user (uid 10001):
+#   sudo chown 10001 audit-signing-private.pem && sudo chmod 400 audit-signing-private.pem
+#
+# Create the audit checkpoint once, on a new installation or the first time this version runs. Same -f options, then:
+#   run --rm governance-service --audit.checkpoint.initialize=true
+# Until then no audit event is accepted and the integrity check fails. The checkpoint shows that the audit database was
+# emptied or restored, so it must not be stored or backed up with the database. By default it is a Docker volume on this
+# machine. For real use set AUDIT_CHECKPOINT_DIR to a folder on other storage (governance-service README, "Checkpoint").
+#
+# resolution-service has no login of its own: whoever reaches it can approve or delete cases. So its port is not
+# published. Reviews go through reporting-service, which allows only signed-in reviewers. If Phase 3 runs on this
+# machine and must create cases here, publish the port to this machine only, in a local override file:
+#   services: {resolution-service: {ports: ["127.0.0.1:8085:8085"]}}
+#
+# anomaly-service needs its trained models, which are not in Git: models/ and benchmarks/results/paysim_eval.json.
+# anomaly-service/README.md ("Docker") shows how to create them. It has no login either, so its port is not published.
+# Without the models it does not start, and every case that needs a score gets 1.0 and waits for a reviewer.
+
+services:
+  resolution-service:
+    build:
+      context: ./backend/resolution-service
+      dockerfile: Dockerfile
+    container_name: reconiq-resolution-service
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: reconiq_db
+      POSTGRES_USER: reconiq_user
+      POSTGRES_PASSWORD: reconiq_password
+      # Phase 4 investigates every new case.
+      INVESTIGATION_SERVICE_URL: http://ai-service:8000
+      # Phase 6 scores cases. This service does not wait for it: without a score a case goes to a reviewer.
+      # For one that runs on this machine instead: http://host.docker.internal:8001
+      ANOMALY_SERVICE_URL: ${ANOMALY_SERVICE_URL:-http://anomaly-service:8001}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-service:
+        condition: service_started
+    networks:
+      - reconiq-net
+
+  anomaly-service:
+    build:
+      context: ./anomaly-service
+      dockerfile: Dockerfile
+    container_name: reconiq-anomaly-service
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: reconiq_db
+      POSTGRES_USER: reconiq_user
+      POSTGRES_PASSWORD: reconiq_password
+    # Mounted, not copied: the models are large and trained separately. Loading a model file runs code in it, so point
+    # these only at files you trained yourself.
+    volumes:
+      - ${ANOMALY_MODELS_DIR:-./models}:/srv/models:ro
+      - ${ANOMALY_EVALUATION_DIR:-./benchmarks/results}:/srv/benchmarks/results:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Tries again until the models are there and Phase 2 has created its table.
+    restart: on-failure
+    networks:
+      - reconiq-net
+
+  # Finished investigations go back to resolution-service. This wins over the localhost address in ai-service/.env.
+  ai-service:
+    environment:
+      PHASE5_RESULT_URL: http://resolution-service:8085/api/v1/workflows/rca-callback
+
+  governance-service:
+    build:
+      context: ./backend/governance-service
+      dockerfile: Dockerfile
+    container_name: reconiq-governance-service
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: reconiq_db
+      POSTGRES_USER: reconiq_user
+      POSTGRES_PASSWORD: reconiq_password
+      # The issuer is the address the browser uses, and every token must name it.
+      OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-http://localhost:8180/realms/reconiq}
+      # Inside the container that address is the container itself, so Keycloak is reached on the Docker network.
+      OIDC_INTERNAL_URI: ${OIDC_INTERNAL_URI:-http://keycloak:8080/realms/reconiq}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-reconiq}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      AUDIT_SIGNING_PRIVATE_KEY_PATH: /run/secrets/audit_signing_private_key
+      AUDIT_CHECKPOINT_DIR: /var/lib/reconiq/audit-checkpoint
+    volumes:
+      - ${AUDIT_CHECKPOINT_DIR:-audit-checkpoint}:/var/lib/reconiq/audit-checkpoint
+    secrets:
+      - audit_signing_private_key
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8092:8092"
+    networks:
+      - reconiq-net
+
+# Separate from the database volume. Never back them up or restore them together.
+volumes:
+  audit-checkpoint:
+
+secrets:
+  audit_signing_private_key:
+    file: ${AUDIT_SIGNING_PRIVATE_KEY_PATH:?set AUDIT_SIGNING_PRIVATE_KEY_PATH in .env}

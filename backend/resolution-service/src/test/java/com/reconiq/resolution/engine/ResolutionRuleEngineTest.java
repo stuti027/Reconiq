@@ -147,6 +147,19 @@ class ResolutionRuleEngineTest {
         assertThat(json.get("investigated_at").asText()).endsWith("Z");
     }
 
+    @Test
+    void equalAmountsWithDifferentStatusesGoToReview() {
+        TestContext context = new TestContext("case-1", CaseState.OPEN, "0.00", "0.00", false);
+
+        ResolutionRuleResult result = context.engine.process(resolvedResult("case-1", "Gateway fee"));
+
+        assertThat(result.finalState()).isEqualTo(CaseState.PENDING_REVIEW);
+        assertThat(result.reason()).isEqualTo("The transaction records do not agree on a final status");
+        assertThat(context.history.findByCaseId("case-1"))
+                .extracting(TransitionRecord::toState)
+                .containsExactly(CaseState.INVESTIGATING, CaseState.PENDING_REVIEW);
+    }
+
     private static InvestigationResultPayload resolvedResult(String caseId, String rootCause) {
         EvidenceReference evidence = new EvidenceReference(EvidenceReference.Kind.TRANSACTION, "event-1");
         return result(
@@ -193,6 +206,15 @@ class ResolutionRuleEngineTest {
         }
 
         private TestContext(String caseId, CaseState state, String discrepancyAmount, String anomalyScore) {
+            this(caseId, state, discrepancyAmount, anomalyScore, true);
+        }
+
+        private TestContext(
+                String caseId,
+                CaseState state,
+                String discrepancyAmount,
+                String anomalyScore,
+                boolean sameFinalStatus) {
             cases = new InMemoryCases();
             cases.save(new CaseSnapshot(
                     caseId,
@@ -207,6 +229,7 @@ class ResolutionRuleEngineTest {
             engine = new ResolutionRuleEngine(
                     cases,
                     amounts,
+                    transactionIds -> sameFinalStatus,
                     new StateTransitionEngine(cases, history),
                     new ResolutionActionExecutor(),
                     MAX_AMOUNT,

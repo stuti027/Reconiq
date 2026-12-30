@@ -1,10 +1,2 @@
-fastapi>=0.110,<1
-uvicorn>=0.29,<1
-joblib>=1.4,<2
-numpy>=1.26,<3
-pandas>=2.2,<4
-scikit-learn>=1.5,<2
+-r requirements-service.txt
 mlflow>=2.12,<4
-SQLAlchemy>=2.0,<3
-psycopg[binary]>=3.2,<4
-python-dotenv>=1.0,<2

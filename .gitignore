@@ -54,6 +54,11 @@ Thumbs.db
 *.sqlite
 *.sqlite3
 
+# Audit signing keys. Private keys must stay out of Git.
+*.pem
+*.pkcs8
+audit-signing-*.key
+
 #Data
 data/
 

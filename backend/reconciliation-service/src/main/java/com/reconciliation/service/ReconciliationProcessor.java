@@ -57,6 +57,10 @@ public class ReconciliationProcessor {
         MatchingResult groupedResult =
                 processGroupedMatch(transaction, settlementGroup);
 
+        if (groupedResult != null) {
+            populateGroupedEventIds(groupedResult, settlementGroup);
+        }
+
         if (isSuccessful(groupedResult)) {
 
             results.add(groupedResult);
@@ -95,6 +99,8 @@ public class ReconciliationProcessor {
 
             MatchingResult result =
                     strategyDispatcher.match(gateway, bank);
+
+            populateEventIds(result, gateway, bank);
 
             if (isSuccessful(result)) {
 
@@ -300,6 +306,83 @@ public class ReconciliationProcessor {
         return null;
     }
 
+    /*
+     * Maps the transaction IDs returned by grouped matching
+     * to their corresponding canonical event IDs.
+     */
+    private void populateGroupedEventIds(
+            MatchingResult result,
+            List<CanonicalTransactionRecord> settlementGroup) {
+
+        if (result == null || settlementGroup == null) {
+            return;
+        }
+
+        List<String> gatewayTransactionIds =
+                splitTransactionIds(result.getGatewayTransactionId());
+
+        List<String> bankTransactionIds =
+                splitTransactionIds(result.getBankTransactionId());
+
+        List<String> gatewayEventIds = new ArrayList<>();
+        List<String> bankEventIds = new ArrayList<>();
+
+        for (CanonicalTransactionRecord record : settlementGroup) {
+
+            if (record == null
+                    || record.getTransactionId() == null
+                    || record.getEventId() == null) {
+                continue;
+            }
+
+            if ("PAYMENT_GATEWAY".equals(record.getSource())
+                    && gatewayTransactionIds.contains(
+                            record.getTransactionId())) {
+
+                gatewayEventIds.add(record.getEventId());
+            }
+
+            if ("BANK".equals(record.getSource())
+                    && bankTransactionIds.contains(
+                            record.getTransactionId())) {
+
+                bankEventIds.add(record.getEventId());
+            }
+        }
+
+        if (!gatewayEventIds.isEmpty()) {
+            result.setGatewayEventId(
+                    String.join(",", gatewayEventIds));
+        }
+
+        if (!bankEventIds.isEmpty()) {
+            result.setBankEventId(
+                    String.join(",", bankEventIds));
+        }
+    }
+
+    /*
+     * Attaches the canonical event IDs to a normal
+     * gateway-bank candidate matching result.
+     */
+    private void populateEventIds(
+            MatchingResult result,
+            CanonicalTransactionRecord gateway,
+            CanonicalTransactionRecord bank) {
+
+        if (result == null) {
+            return;
+        }
+
+        if (gateway != null) {
+            result.setGatewayEventId(gateway.getEventId());
+        }
+
+        if (bank != null) {
+            result.setBankEventId(bank.getEventId());
+        }
+    }
+
     private boolean allHaveAmountAndSameCurrency(
             List<CanonicalTransactionRecord> transactions) {
 
@@ -454,7 +537,7 @@ public class ReconciliationProcessor {
                         ? transaction.getTransactionId()
                         : null;
 
-        return new MatchingResult(
+        MatchingResult result = new MatchingResult(
                 "UNMATCHED",
                 gatewayTransactionId,
                 bankTransactionId,
@@ -463,6 +546,14 @@ public class ReconciliationProcessor {
                 0,
                 "No matching transaction found"
         );
+
+        if ("PAYMENT_GATEWAY".equals(transaction.getSource())) {
+            result.setGatewayEventId(transaction.getEventId());
+        } else if ("BANK".equals(transaction.getSource())) {
+            result.setBankEventId(transaction.getEventId());
+        }
+
+        return result;
     }
 
     private boolean isSuccessful(MatchingResult result) {

@@ -4,6 +4,8 @@
         ^                    |
         +--- release --------+   (environment error: Postgres or Gemini down; the case is not at fault)
 
+A case a reviewer reopened starts at RECEIVED again without its old result (see request_store.accept_request).
+
 The stored result is the outbox: it stays AWAITING_DELIVERY until Phase 5 acknowledges it. `pickup_count` counts
 claims that did not finish; after a crash the startup sweep puts IN_PROGRESS rows back, and a case picked up
 `max_pickups` times without finishing becomes FAILED POISON_CASE instead of looping forever.
@@ -37,6 +39,7 @@ ALTER TABLE investigation.cases ADD COLUMN IF NOT EXISTS delivery_attempts integ
 ALTER TABLE investigation.cases ADD COLUMN IF NOT EXISTS next_delivery_at timestamptz;
 ALTER TABLE investigation.cases ADD COLUMN IF NOT EXISTS last_error text;
 ALTER TABLE investigation.cases ADD COLUMN IF NOT EXISTS delivered_at timestamptz;
+ALTER TABLE investigation.cases ADD COLUMN IF NOT EXISTS reopen_count integer NOT NULL DEFAULT 0;
 UPDATE investigation.cases SET status = 'RECEIVED' WHERE status = 'accepted';
 CREATE INDEX IF NOT EXISTS cases_status_received_idx ON investigation.cases (status, received_at);
 """

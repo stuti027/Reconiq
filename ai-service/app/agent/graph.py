@@ -4,7 +4,8 @@ START -> gather_evidence -> reason -> check --finalize--> finalize -> END
                 ^                       |
                 +-------- retry --------+
 
-Pass 1 is fixed: every request id by transaction_id, then similar past cases. A retry runs only the fetches the
+Pass 1 is fixed: every request id by transaction_id (an event id is first turned into its transaction_id), then
+similar past cases. A retry runs only the fetches the
 check step accepted from the reasoner's `missing` list. The check step allows at most one retry, so the graph
 always ends.
 
@@ -25,7 +26,10 @@ from app.tools.similar_cases import (
     find_similar_cases as default_find_similar_cases,
     save_resolved_case,
 )
-from app.tools.transactions import get_transaction_group as default_get_transaction_group
+from app.tools.transactions import (
+    find_transaction_id as default_find_transaction_id,
+    get_transaction_group as default_get_transaction_group,
+)
 
 
 def run_investigation(
@@ -35,9 +39,10 @@ def run_investigation(
     embedder: Embedder | None = None,
     get_transaction_group=default_get_transaction_group,
     find_similar_cases=default_find_similar_cases,
+    find_transaction_id=default_find_transaction_id,
 ) -> InvestigationOutcome:
     """Run the graph and return its outcome."""
-    graph = _compile(reasoner, embedder, get_transaction_group, find_similar_cases)
+    graph = _compile(reasoner, embedder, get_transaction_group, find_similar_cases, find_transaction_id)
     final = graph.invoke(
         {
             "request": request,
@@ -53,7 +58,7 @@ def run_investigation(
     return final["outcome"]
 
 
-def _compile(reasoner, embedder, get_transaction_group, find_similar_cases):
+def _compile(reasoner, embedder, get_transaction_group, find_similar_cases, find_transaction_id):
     def first_pass(state: InvestigationState) -> dict:
         new_items: list[EvidenceItem] = []
         new_fetches: set[FetchRequest] = set()
@@ -62,6 +67,12 @@ def _compile(reasoner, embedder, get_transaction_group, find_similar_cases):
         for txn_id in dict.fromkeys(state["request"].transaction_ids):
             fetch = FetchRequest(tool="get_transaction_group", key="transaction_id", value=txn_id)
             found = get_transaction_group("transaction_id", txn_id)
+            if not found and (real_id := find_transaction_id(txn_id)):
+                # Phase 6 names events. Reading the event's whole transaction also brings the other side's rows.
+                fetch = FetchRequest(tool="get_transaction_group", key="transaction_id", value=real_id)
+                found = [] if fetch in new_fetches else get_transaction_group("transaction_id", real_id)
+            if fetch in new_fetches:
+                continue
             new_fetches.add(fetch)
             for row in found:
                 rows.append(row)

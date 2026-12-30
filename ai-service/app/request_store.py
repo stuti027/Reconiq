@@ -28,12 +28,14 @@ CREATE TABLE IF NOT EXISTS investigation.cases (
     delivery_attempts integer NOT NULL DEFAULT 0,
     next_delivery_at timestamptz,
     last_error text,
-    delivered_at timestamptz
+    delivered_at timestamptz,
+    reopen_count integer NOT NULL DEFAULT 0
 );
 """
 
 
 def content_hash(request: InvestigationRequest) -> str:
+    """reopen_count is left out: it is compared on its own, and stored hashes stay valid."""
     payload = {
         "case_id": request.case_id,
         "source_phase": request.source_phase,
@@ -52,48 +54,62 @@ def accept_request(conn: psycopg.Connection, request: InvestigationRequest) -> s
     """Persist the request, then return accepted or already_received.
 
     Same case_id with different content raises HTTP 409.
+    A higher reopen_count than the stored one replaces the request and its result, and is accepted.
+    A lower one is a late resend from before the case was reopened: already_received.
     The table must already exist (see ensure_schema).
     """
     digest = content_hash(request)
-    existing = conn.execute(
+    inserted = conn.execute(
         """
-        SELECT content_hash
-        FROM investigation.cases
-        WHERE case_id = %s
+        INSERT INTO investigation.cases
+            (case_id, source_phase, transaction_ids, context, content_hash, status, reopen_count)
+        VALUES (%s, %s, %s, %s, %s, 'RECEIVED', %s)
+        ON CONFLICT (case_id) DO NOTHING
         """,
+        (
+            request.case_id,
+            request.source_phase,
+            Json(request.transaction_ids),
+            Json(request.context),
+            digest,
+            request.reopen_count,
+        ),
+    )
+    if inserted.rowcount == 1:
+        return "accepted"
+
+    stored_digest, stored_reopen_count = conn.execute(
+        "SELECT content_hash, reopen_count FROM investigation.cases WHERE case_id = %s FOR UPDATE",
         (request.case_id,),
     ).fetchone()
-    if existing is not None:
-        if existing[0] == digest:
-            return "already_received"
-        raise HTTPException(status_code=409, detail="CASE_ID_CONFLICT")
+    if request.reopen_count > stored_reopen_count:
+        _start_again(conn, request, digest)
+        return "accepted"
+    if request.reopen_count < stored_reopen_count or stored_digest == digest:
+        return "already_received"
+    raise HTTPException(status_code=409, detail="CASE_ID_CONFLICT")
 
-    try:
-        conn.execute(
-            """
-            INSERT INTO investigation.cases
-                (case_id, source_phase, transaction_ids, context, content_hash, status)
-            VALUES (%s, %s, %s, %s, %s, 'RECEIVED')
-            """,
-            (
-                request.case_id,
-                request.source_phase,
-                Json(request.transaction_ids),
-                Json(request.context),
-                digest,
-            ),
-        )
-    except psycopg.errors.UniqueViolation:
-        conn.rollback()
-        existing = conn.execute(
-            """
-            SELECT content_hash
-            FROM investigation.cases
-            WHERE case_id = %s
-            """,
-            (request.case_id,),
-        ).fetchone()
-        if existing is not None and existing[0] == digest:
-            return "already_received"
-        raise HTTPException(status_code=409, detail="CASE_ID_CONFLICT")
-    return "accepted"
+
+def _start_again(conn: psycopg.Connection, request: InvestigationRequest, digest: str) -> None:
+    """Put the case back as RECEIVED without its old result, which also stops that result being sent again."""
+    conn.execute(
+        """
+        UPDATE investigation.cases
+        SET source_phase = %s, transaction_ids = %s, context = %s, content_hash = %s, reopen_count = %s,
+            status = 'RECEIVED', received_at = now(), updated_at = now(), pickup_count = 0,
+            result = NULL, failure_reason = NULL, finished_at = NULL,
+            delivery_attempts = 0, next_delivery_at = NULL, last_error = NULL, delivered_at = NULL
+        WHERE case_id = %s
+        """,
+        (
+            request.source_phase,
+            Json(request.transaction_ids),
+            Json(request.context),
+            digest,
+            request.reopen_count,
+            request.case_id,
+        ),
+    )
+    # A reviewer rejected the old answer, so it must not guide this investigation or later ones.
+    if conn.execute("SELECT to_regclass('investigation.past_cases')").fetchone()[0] is not None:
+        conn.execute("DELETE FROM investigation.past_cases WHERE case_id = %s", (request.case_id,))
