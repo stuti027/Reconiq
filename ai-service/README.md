@@ -129,7 +129,7 @@ different Linux base than `postgres:16-alpine`, and text indexes on the old volu
 | `GET /metrics` | Cases by stage, results by status, `FAILED` by reason, deliveries pending, Gemini reasoning calls, average passes per case, and the worker's counts since start |
 
 Request body: `{"case_id": "...", "source_phase": "PHASE_3" | "PHASE_6", "transaction_ids": ["..."], "context": {}}`.
-`transaction_ids` takes canonical `transaction_id`s (what Phase 3 sends) or `event_id`s (what Phase 6 sends). For an
+`transaction_ids` takes canonical `event_id`s (what Phase 3 and Phase 6 send) or `transaction_id`s. For an
 event, every row of its transaction is read.
 The result sent to Phase 5 is `InvestigationResult` in `app/result.py` (`schema_version` 1).
 
