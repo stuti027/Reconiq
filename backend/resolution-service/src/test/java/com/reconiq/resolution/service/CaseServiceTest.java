@@ -17,7 +17,9 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +27,7 @@ class CaseServiceTest {
 
     private InMemoryCasePersistencePort persistencePort;
     private AnomalyScoringClient anomalyScoringClient;
+    private InvestigationSubmitter investigationSubmitter;
     private CaseService caseService;
 
     @BeforeEach
@@ -33,10 +36,12 @@ class CaseServiceTest {
 
         anomalyScoringClient = mock(AnomalyScoringClient.class);
 
+        investigationSubmitter = mock(InvestigationSubmitter.class);
+
         caseService = new CaseService(
                 persistencePort,
                 anomalyScoringClient,
-                "http://localhost:8000"
+                investigationSubmitter
         );
     }
 
@@ -51,6 +56,11 @@ class CaseServiceTest {
         assertEquals(List.of("EVENT-001", "EVENT-002"), result.transactionIds());
         assertEquals(new BigDecimal("150.00"), result.discrepancyAmount());
         assertEquals(new BigDecimal("0.85"), result.anomalyScore());
+        verify(investigationSubmitter).submit(argThat(sent ->
+                sent.caseId().equals("CASE-001")
+                        && sent.sourcePhase().equals("PHASE_6")
+                        && sent.transactionIds().equals(List.of("EVENT-001", "EVENT-002"))
+                        && sent.context().get("anomaly_score").equals(new BigDecimal("0.85"))));
     }
 
     @Test

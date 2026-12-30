@@ -3,6 +3,7 @@ package com.reconiq.resolution.port.memory;
 import com.reconiq.resolution.port.CanonicalAmountPort;
 import com.reconiq.resolution.port.CanonicalStatusPort;
 import com.reconiq.resolution.port.CasePersistencePort;
+import com.reconiq.resolution.port.InvestigationRequestPort;
 import com.reconiq.resolution.port.ResolutionHistoryPort;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -33,5 +34,11 @@ public class InMemoryPortConfiguration {
     @ConditionalOnMissingBean(CanonicalStatusPort.class)
     CanonicalStatusPort canonicalStatusPort() {
         return new InMemoryCanonicalStatusAdapter();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(InvestigationRequestPort.class)
+    InvestigationRequestPort investigationRequestPort() {
+        return new InMemoryInvestigationRequestAdapter();
     }
 }

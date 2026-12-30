@@ -73,6 +73,15 @@ timestamp). For example:
 }
 ```
 
+## Sending cases to Phase 4
+
+Creating a case also saves what Phase 4 is to investigate, in `resolution.investigation_requests`, in the same
+transaction. The request is then sent to `INVESTIGATION_SERVICE_URL` in the background, so creating a case does not wait
+for Phase 4. If Phase 4 is down or answers with an error, the case stays `OPEN` and is sent again every 15 seconds
+(`reconiq.investigation-service.retry-interval-ms`) until Phase 4 accepts it. Phase 4 recognises a case it already has.
+
+Cases that were `OPEN` before this table existed are sent once more after the upgrade.
+
 ## Which IDs a case holds
 
 | ID | Meaning | Unique |
@@ -110,6 +119,7 @@ The workflow depends on these domain ports in `com.reconiq.resolution.port`:
 * `ResolutionHistoryPort` appends `TransitionRecord` entries and fetches them
   by case ID. Its JPA adapter should persist each transition in the history
   repository and return the case's entries for chronological history responses.
+* `InvestigationRequestPort` keeps requests to Phase 4 until they are accepted.
 * `CanonicalStatusPort` tells whether the case's canonical transactions agree on
   a final status. The same adapter implements it.
 * `CanonicalAmountPort` looks up the canonical discrepancy amount for a list
