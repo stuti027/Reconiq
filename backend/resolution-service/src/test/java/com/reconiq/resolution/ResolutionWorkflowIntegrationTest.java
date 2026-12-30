@@ -7,6 +7,8 @@ import com.reconiq.resolution.port.CanonicalStatusPort;
 import com.reconiq.resolution.port.CasePersistencePort;
 import com.reconiq.resolution.port.CaseSnapshot;
 import com.reconiq.resolution.port.CaseState;
+import com.reconiq.resolution.port.InvestigationRequest;
+import com.reconiq.resolution.port.InvestigationRequestPort;
 import com.reconiq.resolution.port.ResolutionHistoryPort;
 import com.reconiq.resolution.port.TransitionRecord;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +26,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -53,6 +56,9 @@ class ResolutionWorkflowIntegrationTest {
 
     @Autowired
     private TestWorkflowPorts workflowPorts;
+
+    @Autowired
+    private InvestigationRequestPort investigationRequests;
 
     @BeforeEach
     void resetPorts() {
@@ -207,6 +213,11 @@ class ResolutionWorkflowIntegrationTest {
         assertThat(entries.get(2).path("actor").asText()).isEqualTo("supervisor-2");
         assertThat(entries.get(3).path("fromState").asText()).isEqualTo("REJECTED");
         assertThat(entries.get(3).path("reason").asText()).isEqualTo("collect additional evidence");
+        assertThat(investigationRequests.findByCaseId("reopen-case").orElseThrow().reopenCount()).isEqualTo(1);
+
+        // The new result is handled like a first one.
+        assertThat(postCallback(callback("reopen-case", "LOW_CONFIDENCE", "\"Possible duplicate\"", "[]", "null", 1))
+                .path("finalState").asText()).isEqualTo("PENDING_REVIEW");
     }
 
     private void seedCase(String caseId, String amount, String anomalyScore) {
@@ -218,6 +229,7 @@ class ResolutionWorkflowIntegrationTest {
                 new BigDecimal(amount),
                 new BigDecimal(anomalyScore)));
         workflowPorts.setDiscrepancyAmount(transactionIds, new BigDecimal(amount));
+        investigationRequests.save(new InvestigationRequest(caseId, "PHASE_3", transactionIds, Map.of(), 0));
     }
 
     private JsonNode postCallback(String payload) throws Exception {

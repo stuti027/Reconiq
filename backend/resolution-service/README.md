@@ -48,7 +48,7 @@ All routes are rooted at `/api/v1/workflows`:
 | `POST` | `/rca-callback` | Receive a Phase 4 investigation result and process the workflow |
 | `POST` | `/{caseId}/approve` | Approve a pending case with a reviewer, action, and optional notes |
 | `POST` | `/{caseId}/reject` | Reject a pending case; `closeImmediately` determines whether it also closes |
-| `POST` | `/{caseId}/reopen` | Move a rejected case back to `INVESTIGATING` |
+| `POST` | `/{caseId}/reopen` | Move a rejected case back to `INVESTIGATING` and have Phase 4 investigate it again |
 | `GET` | `/{caseId}/history` | Return the current snapshot and chronological transition audit entries |
 
 The callback uses the Phase 4 `InvestigationResult` JSON contract
@@ -80,7 +80,11 @@ transaction. The request is then sent to `INVESTIGATION_SERVICE_URL` in the back
 for Phase 4. If Phase 4 is down or answers with an error, the case stays `OPEN` and is sent again every 15 seconds
 (`reconiq.investigation-service.retry-interval-ms`) until Phase 4 accepts it. Phase 4 recognises a case it already has.
 
-Cases that were `OPEN` before this table existed are sent once more after the upgrade.
+Reopening a rejected case saves a new request with a higher `reopen_count` and the case's current IDs, amount and score.
+Phase 4 then drops its old answer and investigates again, and its result goes through the rule engine like the first one.
+
+Cases that were `OPEN` before this table existed are sent once more after the upgrade. So are cases that had
+been reopened and were left `INVESTIGATING`.
 
 ## Which IDs a case holds
 

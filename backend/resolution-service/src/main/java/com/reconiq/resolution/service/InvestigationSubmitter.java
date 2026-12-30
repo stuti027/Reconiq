@@ -1,8 +1,10 @@
 package com.reconiq.resolution.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.reconiq.resolution.port.CaseSnapshot;
 import com.reconiq.resolution.port.InvestigationRequest;
 import com.reconiq.resolution.port.InvestigationRequestPort;
+import com.reconiq.resolution.workflow.WorkflowValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +21,8 @@ import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -53,6 +57,23 @@ public class InvestigationSubmitter {
     public void submit(InvestigationRequest request) {
         requests.save(request);
         sendAfterCommit();
+    }
+
+    /** Asks Phase 4 to investigate a reopened case again, with the case's current IDs, amount and score. */
+    public void resubmit(CaseSnapshot reopened) {
+        InvestigationRequest previous = requests.findByCaseId(reopened.caseId())
+                .orElseThrow(() -> new WorkflowValidationException(
+                        "Case " + reopened.caseId() + " has no investigation request to repeat"));
+        Map<String, Object> context = new HashMap<>(previous.context());
+        context.put("transaction_ids", reopened.transactionIds());
+        context.put("discrepancy_amount", reopened.discrepancyAmount());
+        context.put("anomaly_score", reopened.anomalyScore());
+        submit(new InvestigationRequest(
+                reopened.caseId(),
+                previous.sourcePhase(),
+                reopened.transactionIds(),
+                context,
+                previous.reopenCount() + 1));
     }
 
     private void sendAfterCommit() {

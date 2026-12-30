@@ -186,7 +186,8 @@ public class CaseService {
                 request.caseId(),
                 request.sourcePhase(),
                 request.transactionIds(),
-                context
+                context,
+                0
         ));
     }
 

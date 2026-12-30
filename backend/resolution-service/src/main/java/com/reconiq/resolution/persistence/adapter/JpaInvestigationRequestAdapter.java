@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Repository
 @ConditionalOnProperty(name = "spring.datasource.url")
@@ -36,22 +37,33 @@ public class JpaInvestigationRequestAdapter implements InvestigationRequestPort 
     @Transactional
     public void save(InvestigationRequest request) {
         repository.save(new InvestigationRequestEntity(
-                request.caseId(), request.sourcePhase(), request.transactionIds(), write(request.context())));
+                request.caseId(), request.sourcePhase(), request.transactionIds(), write(request.context()),
+                request.reopenCount()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<InvestigationRequest> findByCaseId(String caseId) {
+        return repository.findById(caseId).map(JpaInvestigationRequestAdapter::toRequest);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<InvestigationRequest> findUnsent(int limit) {
         return repository.findUnsent(Limit.of(limit)).stream()
-                .map(entity -> new InvestigationRequest(
-                        entity.getCaseId(), entity.getSourcePhase(), entity.getTransactionIds(), read(entity.getContext())))
+                .map(JpaInvestigationRequestAdapter::toRequest)
                 .toList();
     }
 
     @Override
     @Transactional
     public void markSent(InvestigationRequest request) {
-        repository.markSent(request.caseId(), Instant.now());
+        repository.markSent(request.caseId(), request.reopenCount(), Instant.now());
+    }
+
+    private static InvestigationRequest toRequest(InvestigationRequestEntity entity) {
+        return new InvestigationRequest(entity.getCaseId(), entity.getSourcePhase(), entity.getTransactionIds(),
+                read(entity.getContext()), entity.getReopenCount());
     }
 
     private static String write(Map<String, Object> context) {

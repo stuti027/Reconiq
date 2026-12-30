@@ -19,6 +19,9 @@ public interface InvestigationRequestJpaRepository extends JpaRepository<Investi
     List<InvestigationRequestEntity> findUnsent(Limit limit);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE InvestigationRequestEntity r SET r.sentAt = :sentAt WHERE r.caseId = :caseId")
-    void markSent(String caseId, Instant sentAt);
+    @Query("""
+            UPDATE InvestigationRequestEntity r SET r.sentAt = :sentAt
+            WHERE r.caseId = :caseId AND r.reopenCount = :reopenCount
+            """)
+    void markSent(String caseId, int reopenCount, Instant sentAt);
 }

@@ -125,6 +125,29 @@ class InvestigationSubmitterTest {
     }
 
     @Test
+    void aReopenedCaseIsSentAgainWithItsCurrentDetailsAndAHigherCount() {
+        InvestigationSubmitter submitter = submitter();
+        String caseId = createCase(submitter, CaseState.OPEN);
+        submitter.sendUnsent();
+        InvestigationRequest first = requests.findByCaseId(caseId).orElseThrow();
+
+        CaseSnapshot reopened = new CaseSnapshot(
+                caseId, CaseState.INVESTIGATING, List.of("evt-1", "evt-3"), new BigDecimal("80.10"), BigDecimal.ONE);
+        transactions.executeWithoutResult(status -> submitter.resubmit(cases.save(reopened)));
+
+        // An answer to the first request that arrives late does not count for the new one.
+        requests.markSent(first);
+        assertThat(unsent()).containsExactly(caseId);
+
+        submitter.sendUnsent();
+        assertThat(received).hasSize(2);
+        assertThat(received.get(0)).contains("\"reopen_count\":0");
+        assertThat(received.get(1)).contains("\"reopen_count\":1", "\"source_phase\":\"PHASE_3\"",
+                "\"transaction_ids\":[\"evt-1\",\"evt-3\"]", "80.10", "\"pattern_score\":2");
+        assertThat(unsent()).isEmpty();
+    }
+
+    @Test
     void nothingIsSavedOrSentWhenCreatingTheCaseFails() {
         InvestigationSubmitter submitter = submitter();
 
@@ -147,7 +170,7 @@ class InvestigationSubmitterTest {
             cases.save(new CaseSnapshot(
                     caseId, state, List.of("evt-1", "evt-2"), new BigDecimal("75.00"), BigDecimal.ZERO));
             submitter.submit(new InvestigationRequest(caseId, "PHASE_3", List.of("evt-1", "evt-2"),
-                    Map.of("discrepancy_amount", new BigDecimal("75.00"))));
+                    Map.of("discrepancy_amount", new BigDecimal("75.00"), "pattern_score", 2), 0));
         });
         return caseId;
     }

@@ -6,6 +6,7 @@ import com.reconiq.resolution.port.CaseState;
 import com.reconiq.resolution.port.ResolutionAction;
 import com.reconiq.resolution.port.ResolutionHistoryPort;
 import com.reconiq.resolution.port.TransitionRecord;
+import com.reconiq.resolution.service.InvestigationSubmitter;
 import com.reconiq.resolution.workflow.StateTransitionEngine;
 import com.reconiq.resolution.workflow.WorkflowTransition;
 import com.reconiq.resolution.workflow.WorkflowValidationException;
@@ -24,16 +25,19 @@ public class ApprovalEscalationService {
     private final ResolutionHistoryPort resolutionHistoryPort;
     private final StateTransitionEngine stateTransitionEngine;
     private final ResolutionActionExecutor resolutionActionExecutor;
+    private final InvestigationSubmitter investigationSubmitter;
 
     public ApprovalEscalationService(
             CasePersistencePort casePersistencePort,
             ResolutionHistoryPort resolutionHistoryPort,
             StateTransitionEngine stateTransitionEngine,
-            ResolutionActionExecutor resolutionActionExecutor) {
+            ResolutionActionExecutor resolutionActionExecutor,
+            InvestigationSubmitter investigationSubmitter) {
         this.casePersistencePort = Objects.requireNonNull(casePersistencePort);
         this.resolutionHistoryPort = Objects.requireNonNull(resolutionHistoryPort);
         this.stateTransitionEngine = Objects.requireNonNull(stateTransitionEngine);
         this.resolutionActionExecutor = Objects.requireNonNull(resolutionActionExecutor);
+        this.investigationSubmitter = Objects.requireNonNull(investigationSubmitter);
     }
 
     @Transactional
@@ -93,13 +97,15 @@ public class ApprovalEscalationService {
     @Transactional
     public CaseSnapshot reopenForInvestigation(String caseId, String actor, String reason) {
         requireCase(caseId);
-        return stateTransitionEngine.transition(caseId, new WorkflowTransition(
+        CaseSnapshot reopened = stateTransitionEngine.transition(caseId, new WorkflowTransition(
                 CaseState.INVESTIGATING,
                 null,
                 List.of(),
                 actor,
                 reason,
                 null));
+        investigationSubmitter.resubmit(reopened);
+        return reopened;
     }
 
     @Transactional(readOnly = true)

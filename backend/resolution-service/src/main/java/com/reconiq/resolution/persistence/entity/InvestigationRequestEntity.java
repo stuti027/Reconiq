@@ -36,15 +36,19 @@ public class InvestigationRequestEntity {
     @Column(name = "sent_at")
     private Instant sentAt;
 
+    @Column(name = "reopen_count", nullable = false)
+    private int reopenCount;
+
     protected InvestigationRequestEntity() {
     }
 
     public InvestigationRequestEntity(
-            String caseId, String sourcePhase, List<String> transactionIds, String context) {
+            String caseId, String sourcePhase, List<String> transactionIds, String context, int reopenCount) {
         this.caseId = caseId;
         this.sourcePhase = sourcePhase;
         this.transactionIds = transactionIds;
         this.context = context;
+        this.reopenCount = reopenCount;
         this.requestedAt = Instant.now();
     }
 
@@ -62,5 +66,9 @@ public class InvestigationRequestEntity {
 
     public String getContext() {
         return context;
+    }
+
+    public int getReopenCount() {
+        return reopenCount;
     }
 }

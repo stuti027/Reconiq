@@ -10,5 +10,7 @@ public record InvestigationRequest(
         @JsonProperty("case_id") String caseId,
         @JsonProperty("source_phase") String sourcePhase,
         @JsonProperty("transaction_ids") List<String> transactionIds,
-        @JsonProperty("context") Map<String, Object> context) {
+        @JsonProperty("context") Map<String, Object> context,
+        /** How often a reviewer has reopened the case. */
+        @JsonProperty("reopen_count") int reopenCount) {
 }
