@@ -3,6 +3,7 @@ package com.reconiq.resolution;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.reconiq.resolution.port.CanonicalAmountPort;
+import com.reconiq.resolution.port.CanonicalStatusPort;
 import com.reconiq.resolution.port.CasePersistencePort;
 import com.reconiq.resolution.port.CaseSnapshot;
 import com.reconiq.resolution.port.CaseState;
@@ -292,6 +293,12 @@ class ResolutionWorkflowIntegrationTest {
         @Primary
         CanonicalAmountPort workflowCanonicalAmountPort(TestWorkflowPorts ports) {
             return ports.canonicalAmountPort();
+        }
+
+        @Bean
+        @Primary
+        CanonicalStatusPort workflowCanonicalStatusPort() {
+            return transactionIds -> true;
         }
     }
 

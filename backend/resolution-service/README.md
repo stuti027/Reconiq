@@ -24,7 +24,7 @@ The Phase 4 callback starts an `OPEN` case's investigation before applying the r
 
 ### STP thresholds
 
-The rule engine auto-resolves only `RESOLVED` results with cited evidence when both the canonical discrepancy amount and the case anomaly score are within their configured limits. Other outcomes go to `PENDING_REVIEW`.
+The rule engine auto-resolves only `RESOLVED` results with cited evidence when both the canonical discrepancy amount and the case anomaly score are within their configured limits, and all transaction records of the case report the same final status (all `COMPLETED` or all `FAILED`). A payment the gateway completed and the bank failed goes to a reviewer, even when the amounts are equal. Other outcomes go to `PENDING_REVIEW`.
 
 | Property | Default | Meaning |
 | --- | ---: | --- |
@@ -102,7 +102,7 @@ The resolution service listens on port `8085` by default.
 
 ## Persistence ports and Person B's JPA adapters
 
-The workflow depends on three domain ports in `com.reconiq.resolution.port`:
+The workflow depends on these domain ports in `com.reconiq.resolution.port`:
 
 * `CasePersistencePort` loads the case snapshot by case ID and saves each new
   state. Person B's JPA adapter should implement it by mapping the case entity
@@ -110,6 +110,8 @@ The workflow depends on three domain ports in `com.reconiq.resolution.port`:
 * `ResolutionHistoryPort` appends `TransitionRecord` entries and fetches them
   by case ID. Its JPA adapter should persist each transition in the history
   repository and return the case's entries for chronological history responses.
+* `CanonicalStatusPort` tells whether the case's canonical transactions agree on
+  a final status. The same adapter implements it.
 * `CanonicalAmountPort` looks up the canonical discrepancy amount for a list
   of transaction IDs. Its JPA adapter should query the canonical transaction
   repository and return the computed discrepancy as `Optional<BigDecimal>`.
@@ -118,7 +120,7 @@ These are adapter contracts: the service calls the ports rather than JPA
 repositories directly. In the current service source, conditional in-memory
 fallback adapters are provided for case and history storage; the in-memory
 amount adapter intentionally has no seeded data. When Person B supplies JPA
-adapter beans for all three ports, Spring's `@ConditionalOnMissingBean`
+adapter beans for all ports, Spring's `@ConditionalOnMissingBean`
 fallback configuration allows those beans to replace the in-memory defaults.
 
 ## Docker

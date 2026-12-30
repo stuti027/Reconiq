@@ -1,6 +1,7 @@
 package com.reconiq.resolution.persistence.adapter;
 
 import com.reconiq.resolution.port.CanonicalAmountPort;
+import com.reconiq.resolution.port.CanonicalStatusPort;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,6 +12,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -32,6 +34,9 @@ class JpaCanonicalAmountAdapterTest {
 
     @Autowired
     private CanonicalAmountPort canonicalAmountPort;
+
+    @Autowired
+    private CanonicalStatusPort canonicalStatusPort;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -185,6 +190,42 @@ class JpaCanonicalAmountAdapterTest {
 
         assertTrue(canonicalAmountPort.findDiscrepancyAmount(
                 List.of(event)).isEmpty());
+    }
+
+    @Test
+    void statusesAgreeOnlyWhenEveryRowHasTheSameFinalStatus() {
+        assertTrue(sameFinalStatus("COMPLETED", "COMPLETED"));
+        assertTrue(sameFinalStatus("FAILED", "FAILED"));
+
+        assertFalse(sameFinalStatus("COMPLETED", "FAILED"));
+        assertFalse(sameFinalStatus("COMPLETED", "COMPLETED", "FAILED"));
+        assertFalse(sameFinalStatus("COMPLETED", "PENDING"));
+        assertFalse(sameFinalStatus("PENDING", "PENDING"));
+        assertFalse(sameFinalStatus("UNKNOWN", "UNKNOWN"));
+    }
+
+    @Test
+    void statusesOfUnknownIdsDoNotAgree() {
+        String event = insertCanonicalRow("BANK", "1.00", "INR");
+
+        assertFalse(canonicalStatusPort.haveSameFinalStatus(List.of()));
+        assertFalse(canonicalStatusPort.haveSameFinalStatus(List.of(event, "UNKNOWN-" + UUID.randomUUID())));
+    }
+
+    /** One row per status, looked up by event ID and by the transaction ID the rows share. */
+    private boolean sameFinalStatus(String... statuses) {
+        String transactionId = "TXN-" + UUID.randomUUID();
+        List<String> events = Stream.of(statuses).map(status -> {
+            String event = insertCanonicalRow(transactionId, "BANK", "1.00", "INR");
+            jdbcTemplate.update(
+                    "UPDATE normalization.canonical_transactions SET canonical_status = ? WHERE event_id = ?",
+                    status, event);
+            return event;
+        }).toList();
+
+        boolean byEvent = canonicalStatusPort.haveSameFinalStatus(events);
+        assertEquals(byEvent, canonicalStatusPort.haveSameFinalStatus(List.of(transactionId)));
+        return byEvent;
     }
 
     private void assertAmount(String expected, List<String> ids) {

@@ -2,6 +2,7 @@ package com.reconiq.resolution.engine;
 
 import com.reconiq.resolution.engine.dto.InvestigationResultPayload;
 import com.reconiq.resolution.port.CanonicalAmountPort;
+import com.reconiq.resolution.port.CanonicalStatusPort;
 import com.reconiq.resolution.port.CasePersistencePort;
 import com.reconiq.resolution.port.CaseSnapshot;
 import com.reconiq.resolution.port.CaseState;
@@ -26,6 +27,7 @@ public class ResolutionRuleEngine {
 
     private final CasePersistencePort casePersistencePort;
     private final CanonicalAmountPort canonicalAmountPort;
+    private final CanonicalStatusPort canonicalStatusPort;
     private final StateTransitionEngine stateTransitionEngine;
     private final ResolutionActionExecutor actionExecutor;
     private final BigDecimal maxAutoResolveAmount;
@@ -34,12 +36,14 @@ public class ResolutionRuleEngine {
     public ResolutionRuleEngine(
             CasePersistencePort casePersistencePort,
             CanonicalAmountPort canonicalAmountPort,
+            CanonicalStatusPort canonicalStatusPort,
             StateTransitionEngine stateTransitionEngine,
             ResolutionActionExecutor actionExecutor,
             @Value("${reconiq.stp.max-auto-resolve-amount}") BigDecimal maxAutoResolveAmount,
             @Value("${reconiq.stp.max-anomaly-score}") BigDecimal maxAnomalyScore) {
         this.casePersistencePort = Objects.requireNonNull(casePersistencePort);
         this.canonicalAmountPort = Objects.requireNonNull(canonicalAmountPort);
+        this.canonicalStatusPort = Objects.requireNonNull(canonicalStatusPort);
         this.stateTransitionEngine = Objects.requireNonNull(stateTransitionEngine);
         this.actionExecutor = Objects.requireNonNull(actionExecutor);
         this.maxAutoResolveAmount = Objects.requireNonNull(maxAutoResolveAmount);
@@ -80,10 +84,13 @@ public class ResolutionRuleEngine {
         }
         BigDecimal discrepancyAmount = confirmedAmount.get();
 
+        // Equal amounts prove nothing when one side says paid and the other says failed.
+        boolean sameFinalStatus = canonicalStatusPort.haveSameFinalStatus(result.transactionIds());
         boolean withinAmountLimit = discrepancyAmount.compareTo(maxAutoResolveAmount) <= 0;
         boolean withinAnomalyLimit = snapshot.anomalyScore().compareTo(maxAnomalyScore) < 0;
         boolean canAutoResolve = result.status() == InvestigationResultPayload.Status.RESOLVED
                 && !result.citedEvidence().isEmpty()
+                && sameFinalStatus
                 && withinAmountLimit
                 && withinAnomalyLimit;
 
@@ -91,7 +98,7 @@ public class ResolutionRuleEngine {
             return autoResolve(result, discrepancyAmount);
         }
         return sendToReview(result, discrepancyAmount,
-                reviewReason(result.status(), withinAmountLimit, withinAnomalyLimit));
+                reviewReason(result.status(), sameFinalStatus, withinAmountLimit, withinAnomalyLimit));
     }
 
     private ResolutionRuleResult autoResolve(InvestigationResultPayload result, BigDecimal discrepancyAmount) {
@@ -150,10 +157,14 @@ public class ResolutionRuleEngine {
 
     private static String reviewReason(
             InvestigationResultPayload.Status status,
+            boolean sameFinalStatus,
             boolean withinAmountLimit,
             boolean withinAnomalyLimit) {
         if (status != InvestigationResultPayload.Status.RESOLVED) {
             return "Investigation status " + status + " requires manual review";
+        }
+        if (!sameFinalStatus) {
+            return "The transaction records do not agree on a final status";
         }
         if (!withinAmountLimit) {
             return "Discrepancy exceeds the automatic-resolution amount limit";
