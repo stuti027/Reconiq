@@ -1,10 +1,18 @@
+
 package com.reconciliation.model;
 
 public class MatchingResult {
 
     private String status;
+
+    // Transaction IDs used internally by Phase 3 matching.
     private String gatewayTransactionId;
     private String bankTransactionId;
+
+    // Canonical event IDs used for the Phase 5 handoff.
+    private String gatewayEventId;
+    private String bankEventId;
+
     private String matchingStrategy;
     private double amountDifference;
     private long timeDifferenceSeconds;
@@ -53,6 +61,22 @@ public class MatchingResult {
 
     public void setBankTransactionId(String bankTransactionId) {
         this.bankTransactionId = bankTransactionId;
+    }
+
+    public String getGatewayEventId() {
+        return gatewayEventId;
+    }
+
+    public void setGatewayEventId(String gatewayEventId) {
+        this.gatewayEventId = gatewayEventId;
+    }
+
+    public String getBankEventId() {
+        return bankEventId;
+    }
+
+    public void setBankEventId(String bankEventId) {
+        this.bankEventId = bankEventId;
     }
 
     public String getMatchingStrategy() {

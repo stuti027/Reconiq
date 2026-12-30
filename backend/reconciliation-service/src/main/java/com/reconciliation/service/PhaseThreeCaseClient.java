@@ -58,13 +58,6 @@ public class PhaseThreeCaseClient {
         this.objectMapper = new ObjectMapper();
     }
 
-    /**
-     * Creates or confirms an existing Phase 5 case for an unmatched
-     * transaction or settlement group.
-     *
-     * @return true if Phase 5 created the case or confirmed that the
-     *         deterministic case already exists.
-     */
     public boolean createCase(MatchingResult result) {
 
         if (result == null
@@ -72,34 +65,45 @@ public class PhaseThreeCaseClient {
             return false;
         }
 
-        List<String> transactionIds =
-                extractTransactionIds(result);
+        List<String> eventIds = extractEventIds(result);
 
-        if (transactionIds.isEmpty()) {
-            log.warn(
-                    "Cannot create Phase 5 case because no transaction IDs were supplied"
+        if (eventIds.isEmpty()) {
+            log.error(
+                    "Cannot create Phase 5 case: no canonical event IDs supplied"
             );
             return false;
         }
 
-        String caseId = createCaseId(transactionIds);
+        String caseId = createCaseId(eventIds);
 
         Map<String, Object> requestBody = new LinkedHashMap<>();
+
         requestBody.put("caseId", caseId);
-        requestBody.put("transactionIds", transactionIds);
+
+        // Existing Phase 5 API field, now containing canonical event IDs.
+        requestBody.put("transactionIds", eventIds);
+
         requestBody.put(
                 "discrepancyAmount",
                 BigDecimal.valueOf(
                         Math.abs(result.getAmountDifference())
                 ).setScale(2, RoundingMode.HALF_UP)
         );
+
         requestBody.put("anomalyScore", BigDecimal.ZERO);
         requestBody.put("anomalyFeatures", null);
         requestBody.put("sourcePhase", "PHASE_3");
 
         try {
+
             String json =
                     objectMapper.writeValueAsString(requestBody);
+
+            log.info(
+                    "Submitting Phase 5 case {} with canonical event IDs {}",
+                    caseId,
+                    eventIds
+            );
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(
@@ -121,19 +125,23 @@ public class PhaseThreeCaseClient {
             int statusCode = response.statusCode();
 
             if (statusCode == 200 || statusCode == 201) {
+
                 log.info(
-                        "Phase 5 case {} created for transactions {}",
+                        "Phase 5 case {} created with event IDs {}",
                         caseId,
-                        transactionIds
+                        eventIds
                 );
+
                 return true;
             }
 
             if (statusCode == 409) {
+
                 log.info(
                         "Phase 5 case {} already exists",
                         caseId
                 );
+
                 return true;
             }
 
@@ -170,28 +178,27 @@ public class PhaseThreeCaseClient {
         }
     }
 
-    private List<String> extractTransactionIds(
-            MatchingResult result) {
+    private List<String> extractEventIds(MatchingResult result) {
 
         TreeSet<String> ids = new TreeSet<>();
 
-        addIds(ids, result.getGatewayTransactionId());
-        addIds(ids, result.getBankTransactionId());
+        addIds(ids, result.getGatewayEventId());
+        addIds(ids, result.getBankEventId());
 
         return new ArrayList<>(ids);
     }
 
     private void addIds(
             TreeSet<String> ids,
-            String transactionIds) {
+            String eventIds) {
 
-        if (transactionIds == null || transactionIds.isBlank()) {
+        if (eventIds == null || eventIds.isBlank()) {
             return;
         }
 
-        for (String transactionId : transactionIds.split(",")) {
+        for (String eventId : eventIds.split(",")) {
 
-            String trimmed = transactionId.trim();
+            String trimmed = eventId.trim();
 
             if (!trimmed.isEmpty()) {
                 ids.add(trimmed);
@@ -199,11 +206,12 @@ public class PhaseThreeCaseClient {
         }
     }
 
-    private String createCaseId(List<String> transactionIds) {
+    private String createCaseId(List<String> eventIds) {
 
         try {
+
             String source =
-                    String.join("|", new TreeSet<>(transactionIds));
+                    String.join("|", new TreeSet<>(eventIds));
 
             byte[] hash = MessageDigest.getInstance("SHA-256")
                     .digest(source.getBytes(StandardCharsets.UTF_8));
@@ -212,6 +220,7 @@ public class PhaseThreeCaseClient {
                     + HexFormat.of().formatHex(hash, 0, 12);
 
         } catch (Exception exception) {
+
             throw new IllegalStateException(
                     "Unable to generate deterministic Phase 3 case ID",
                     exception
