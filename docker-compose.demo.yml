@@ -1,0 +1,79 @@
+# Local demo, used by demo.ps1. The Java services are built on this machine and their jars are mounted into the Java 17
+# image that reporting-service already uses, so Docker does not download every library again.
+
+x-java: &java
+  image: reconiq-demo-reporting-service
+  restart: unless-stopped
+  networks: [reconiq-net]
+  depends_on:
+    postgres: {condition: service_healthy}
+    kafka: {condition: service_healthy}
+
+x-env: &env
+  JAVA_TOOL_OPTIONS: -Xmx384m -Duser.timezone=UTC
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: reconiq_db
+  POSTGRES_USER: reconiq_user
+  POSTGRES_PASSWORD: reconiq_password
+  DATABASE_URL: jdbc:postgresql://postgres:5432/reconiq_db
+  KAFKA_HOST: kafka
+  KAFKA_PORT: "29092"
+  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  SCHEMA_REGISTRY_URL: http://schema-registry:8081
+
+services:
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.6.1
+
+  reporting-service:
+    environment:
+      PHASE1_ADDRESS: ingestion-service:8080
+      PHASE3_ADDRESS: reconciliation-service:9010
+      PHASE6_URL: http://anomaly-service:8001
+    volumes: ["./backend/reporting-service/target/reporting-service-0.1.0-SNAPSHOT.jar:/app/app.jar:ro"]
+
+  ingestion-service:
+    <<: *java
+    container_name: reconiq-ingestion-service
+    environment: *env
+    ports: ["8080:8080"]
+    volumes: ["./backend/ingestion-service/target/ingestion-service-0.1.0-SNAPSHOT.jar:/app/app.jar:ro"]
+
+  normalization-service:
+    <<: *java
+    container_name: reconiq-normalization-service
+    environment: *env
+    ports: ["8090:8090"]
+    volumes: ["./backend/normalization-service/target/normalization-service-0.1.0-SNAPSHOT.jar:/app/app.jar:ro"]
+
+  reconciliation-service:
+    <<: *java
+    container_name: reconiq-reconciliation-service
+    environment:
+      <<: *env
+      REDIS_HOST: redis
+      # Opens a port the dashboard can check, because Phase 3 has no web server. Only reachable inside Docker.
+      JAVA_TOOL_OPTIONS: >-
+        -Xmx384m -Duser.timezone=UTC -Dcom.sun.management.jmxremote.port=9010
+        -Dcom.sun.management.jmxremote.authenticate=false -Dcom.sun.management.jmxremote.ssl=false
+      RESOLUTION_SERVICE_URL: http://resolution-service:8085
+      # The default is 180 seconds. Shorter here, so an unmatched payment opens its case during the demo.
+      RECONCILIATION_PENDING_WAIT_SECONDS: "30"
+      # Other services may create their tables in this database first; Phase 3 must still run all its own migrations.
+      SPRING_FLYWAY_BASELINE_ON_MIGRATE: "true"
+      SPRING_FLYWAY_BASELINE_VERSION: "0"
+    volumes: ["./backend/target/reconciliation-service-1.0-SNAPSHOT.jar:/app/app.jar:ro"]
+
+  resolution-service:
+    build: !reset null
+    image: reconiq-demo-reporting-service
+    restart: unless-stopped
+    volumes: ["./backend/resolution-service/target/resolution-service-0.1.0-SNAPSHOT.jar:/app/app.jar:ro"]
+
+  governance-service:
+    build: !reset null
+    image: reconiq-demo-reporting-service
+    restart: unless-stopped
+    user: root   # the audit checkpoint volume belongs to root when this image creates it
+    volumes: ["./backend/governance-service/target/governance-service-0.0.1-SNAPSHOT.jar:/app/app.jar:ro"]

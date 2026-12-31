@@ -75,3 +75,6 @@ anomaly-service/results/
 # Local MLflow database
 mlflow.db
 mlflow.db-journal
+
+# Local demo notes
+demo-commands.txt
