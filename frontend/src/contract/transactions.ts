@@ -14,9 +14,11 @@ export interface TransactionRow {
   canonicalStatus: string;
   merchantId: string | null;
   settlementId: string | null;
+  /** Phase 3's latest result, null while it has none for this event. */
+  matchStatus: string | null;
 }
 
-export interface CanonicalRow extends TransactionRow {
+export interface CanonicalRow extends Omit<TransactionRow, "matchStatus"> {
   referenceId: string | null;
   referenceKey: string | null;
   customerId: string | null;
@@ -30,10 +32,27 @@ export interface RawEvent {
   rawPayload: unknown;
 }
 
+export interface MatchResult {
+  status: string;
+  strategy: string;
+  gatewayEventId: string | null;
+  bankEventId: string | null;
+  matchedAt: string;
+}
+
+/** Contract 2.9. Each transaction counts once, by its latest result. */
+export interface MatchSummary {
+  transactions: number;
+  withResult: number;
+  matchRate: Maybe<number>;
+  byStatus: KeyCount[];
+  byStrategy: KeyCount[];
+}
+
 export interface TransactionDetail {
   canonical: CanonicalRow;
   raw: Maybe<RawEvent>;
-  matchResults: Maybe<unknown>;
+  matchResults: Maybe<MatchResult[]>;
 }
 
 export interface CurrencyTotal {
@@ -60,9 +79,10 @@ export interface TransactionFilters {
   from: string; // UTC instant
   to: string; // UTC instant, exclusive
   q: string;
+  match: string; // Phase 3's latest result
 }
 
-export const NO_FILTERS: TransactionFilters = { source: "", merchant: "", status: "", currency: "", from: "", to: "", q: "" };
+export const NO_FILTERS: TransactionFilters = { source: "", merchant: "", status: "", currency: "", from: "", to: "", q: "", match: "" };
 
 function query(filters: TransactionFilters, extra: Record<string, string> = {}): string {
   const params = new URLSearchParams();
@@ -80,6 +100,8 @@ export const fetchTransactions = (filters: TransactionFilters, page: number, siz
   apiFetch<PageResult<TransactionRow>>(
     `/api/reporting/transactions${query(filters, { page: String(page), size: String(size), sort })}`,
   );
+
+export const fetchMatchSummary = () => apiFetch<Maybe<MatchSummary>>("/api/reporting/reconciliation/summary");
 
 export const fetchTransactionDetail = (eventId: string) =>
   apiFetch<TransactionDetail>(`/api/reporting/transactions/${encodeURIComponent(eventId)}`);

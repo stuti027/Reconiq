@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 
 import { useAuth } from "../auth/AuthContext";
+import { ApiError } from "../lib/api";
 import { DataTable } from "../components/DataTable";
 import { EmptyState } from "../components/EmptyState";
 import { KpiTile } from "../components/KpiTile";
@@ -22,15 +23,21 @@ import {
   type ReviewAction,
   type ReviewCase,
   type ReviewHistory,
+  fetchReviewCounts,
+  type ReviewCounts,
   type ReviewKpis,
   type ReviewQueue,
 } from "../contract/review";
+import { outcomeFromHistory, type ReviewOutcome } from "../contract/reviewOutcome";
 import { reasonText } from "../contract/reasons";
 import { decisionError, type ReviewDecision } from "../contract/reviewValidation";
 import { isUnavailable, type Maybe } from "../contract/types";
 import "./Review.css";
 
 const PAGE_SIZE = 25;
+// Often enough that a case another reviewer decides stops offering its buttons.
+const REFRESH_MS = 15000;
+const OUTCOME_TITLE = { approve: "Approved", reject: "Rejected", reopen: "Reopened" } as const;
 const NOT_AVAILABLE = "Not available yet";
 
 function errorMessage(err: unknown): string {
@@ -44,7 +51,7 @@ function unavailableCopy(reason: string): string {
 }
 
 function tile(value: Maybe<number> | undefined, format: (n: number) => string) {
-  if (!value) return { value: "...", subtitle: undefined as string | undefined };
+  if (value === undefined) return { value: "...", subtitle: undefined as string | undefined };
   if (isUnavailable(value)) return { value: NOT_AVAILABLE, subtitle: unavailableCopy(value.reason) };
   return { value: format(value), subtitle: undefined as string | undefined };
 }
@@ -62,6 +69,7 @@ function ReviewBody() {
   const [page, setPage] = useState(0);
   const [tick, setTick] = useState(0);
   const [queue, setQueue] = useState<ReviewQueue | { available: false; reason: string } | null>(null);
+  const [counts, setCounts] = useState<ReviewCounts | null>(null);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [queueLoading, setQueueLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -71,9 +79,15 @@ function ReviewBody() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [action, setAction] = useState<ReviewAction | "">("");
   const [notes, setNotes] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [submitting, setSubmitting] = useState<ReviewDecision | null>(null);
+  const [outcome, setOutcome] = useState<ReviewOutcome | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((value) => value + 1), REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -97,6 +111,16 @@ function ReviewBody() {
   }, [page, tick]);
 
   useEffect(() => {
+    let active = true;
+    fetchReviewCounts()
+      .then((body) => active && setCounts(body))
+      .catch(() => active && setCounts(null));
+    return () => {
+      active = false;
+    };
+  }, [tick]);
+
+  useEffect(() => {
     if (!selectedId) return;
     let active = true;
     fetchReviewHistory(selectedId)
@@ -116,11 +140,14 @@ function ReviewBody() {
     };
   }, [selectedId, tick]);
 
-  const kpis: ReviewKpis | null = kpisFromQueue(queue);
+  const kpis: ReviewKpis | null = kpisFromQueue(queue, counts);
   const unavailableQueue = queue != null && isUnavailable(queue);
   const items = queue && !isUnavailable(queue) ? queue.items : [];
   const live = items.find((item) => item.caseId === selectedId) ?? null;
   const selected = live ?? (pinned?.caseId === selectedId ? pinned : null);
+  // What this reviewer just did shows at once; a decision by someone else shows after the next refresh.
+  const decided = outcome ?? outcomeFromHistory(history);
+  const canDecide = canAct && !submitting && live != null;
   const totalPages = queue && !isUnavailable(queue) && queue.size > 0 ? Math.ceil(queue.total / queue.size) : 0;
 
   function selectCase(item: ReviewCase) {
@@ -133,6 +160,7 @@ function ReviewBody() {
     setNotes("");
     setFormError(null);
     setSuccess(null);
+    setOutcome(null);
   }
 
   async function run(kind: ReviewDecision) {
@@ -143,7 +171,7 @@ function ReviewBody() {
       setSuccess(null);
       return;
     }
-    setSubmitting(true);
+    setSubmitting(kind);
     setFormError(null);
     setSuccess(null);
     setQueueLoading(true);
@@ -156,21 +184,33 @@ function ReviewBody() {
       } else {
         await reopenReview(selected.caseId, { reason: notes.trim() }, username);
       }
+      setOutcome({
+        kind,
+        actor: username,
+        at: new Date().toISOString(),
+        action: kind === "approve" ? action : null,
+        notes: notes.trim(),
+      });
+      setNotes("");
       setSuccess(
         kind === "approve" ? "Case approved." : kind === "reject" ? "Case rejected." : "Case reopened.",
       );
       setTick((value) => value + 1);
     } catch (err: unknown) {
       setFormError(errorMessage(err));
+      setQueueLoading(false);
+      setHistoryLoading(false);
+      // Someone else was faster: load their decision, which then replaces the buttons.
+      if (err instanceof ApiError && err.status === 409) setTick((value) => value + 1);
     } finally {
-      setSubmitting(false);
+      setSubmitting(null);
     }
   }
 
   const waiting = tile(kpis?.waiting, formatCount);
   const oldest = tile(kpis?.oldestWaitingSeconds, formatAge);
   const autoResolved = tile(kpis?.autoResolved, formatCount);
-  const decided =
+  const decidedTile =
     kpis && isUnavailable(kpis.approved)
       ? { value: NOT_AVAILABLE, subtitle: unavailableCopy(kpis.approved.reason) }
       : kpis && !isUnavailable(kpis.approved) && !isUnavailable(kpis.rejected)
@@ -207,7 +247,7 @@ function ReviewBody() {
         <KpiTile title="Waiting" value={queueLoading && !kpis ? "..." : waiting.value} subtitle={waiting.subtitle} />
         <KpiTile title="Oldest waiting" value={queueLoading && !kpis ? "..." : oldest.value} subtitle={oldest.subtitle} />
         <KpiTile title="Auto-resolved" value={queueLoading && !kpis ? "..." : autoResolved.value} subtitle={autoResolved.subtitle} />
-        <KpiTile title="Approved / Rejected" value={queueLoading && !kpis ? "..." : decided.value} subtitle={decided.subtitle} />
+        <KpiTile title="Approved / Rejected" value={queueLoading && !kpis ? "..." : decidedTile.value} subtitle={decidedTile.subtitle} />
       </section>
 
       <section className="rv-limits" aria-label="Auto-resolve limits">
@@ -294,7 +334,7 @@ function ReviewBody() {
           {!selected && <p className="rv-muted">Select a case to see its details, evidence and history.</p>}
           {selected && (
             <>
-              {!live && <p className="rv-muted">This case is no longer in the waiting queue.</p>}
+              {!live && !decided && <p className="rv-muted">This case is no longer in the waiting queue.</p>}
               <dl className="detail-list">
                 <div>
                   <dt>Case</dt>
@@ -302,7 +342,7 @@ function ReviewBody() {
                 </div>
                 <div>
                   <dt>State</dt>
-                  <dd>{selected.state || "—"}</dd>
+                  <dd>{(outcome ? OUTCOME_TITLE[outcome.kind] : history?.snapshot?.state) || selected.state || "—"}</dd>
                 </div>
                 <div>
                   <dt>Discrepancy</dt>
@@ -314,7 +354,7 @@ function ReviewBody() {
                 </div>
                 <div>
                   <dt>Waiting</dt>
-                  <dd>{selected.waitingSeconds == null ? "—" : formatAge(selected.waitingSeconds)}</dd>
+                  <dd>{decided || selected.waitingSeconds == null ? "—" : formatAge(selected.waitingSeconds)}</dd>
                 </div>
                 <div>
                   <dt>Root cause</dt>
@@ -336,58 +376,81 @@ function ReviewBody() {
               )}
 
               <h3>Decision</h3>
-              {!canAct && (
-                <p className="rv-muted">Only a reviewer can approve, reject, or reopen a case.</p>
-              )}
-              <form
-                className="rv-actions"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                }}
-              >
-                <label>
-                  Action
-                  <select
-                    value={action}
-                    disabled={!canAct || submitting}
-                    onChange={(event) => setAction(event.target.value as ReviewAction | "")}
-                  >
-                    <option value="">Choose an action</option>
-                    {REVIEW_ACTIONS.map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Notes (required)
-                  <textarea
-                    rows={4}
-                    value={notes}
-                    disabled={!canAct || submitting}
-                    onChange={(event) => setNotes(event.target.value)}
-                    required
-                    placeholder="Required to approve, reject, or reopen"
-                  />
-                </label>
-                {formError && (
-                  <p className="form-error" role="alert">
-                    {formError}
-                  </p>
-                )}
-                <div className="rv-buttons">
-                  <button type="button" className="button primary" disabled={!canAct || submitting} onClick={() => void run("approve")}>
-                    {submitting ? "Working…" : "Approve"}
-                  </button>
-                  <button type="button" className="button rv-danger" disabled={!canAct || submitting} onClick={() => void run("reject")}>
-                    Reject
-                  </button>
-                  <button type="button" className="button ghost" disabled={!canAct || submitting} onClick={() => void run("reopen")}>
-                    Reopen
-                  </button>
+              {decided && (
+                <div className={`rv-outcome rv-outcome-${decided.kind}`} role="status">
+                  <strong>{OUTCOME_TITLE[decided.kind]}</strong>
+                  <span>
+                    by {decided.actor || "unknown reviewer"}
+                    {decided.at ? ` · ${formatIstDateTime(decided.at)}` : ""}
+                  </span>
+                  {decided.action && <span>Action: {decided.action}</span>}
+                  {decided.notes && <span>Notes: {decided.notes}</span>}
+                  {decided.kind === "approve" && <span>This decision is final.</span>}
+                  {decided.kind === "reopen" && <span>The case has gone back to investigation.</span>}
                 </div>
-              </form>
+              )}
+              {!canAct && !decided && (
+                <p className="rv-muted">Only a reviewer can approve or reject a case.</p>
+              )}
+              {/* Phase 5 reopens rejected cases only, so Reopen is offered there and nowhere else. */}
+              {(!decided || (canAct && decided.kind === "reject")) && (
+                <form
+                  className="rv-actions"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                  }}
+                >
+                  {!decided && (
+                    <label>
+                      Action
+                      <select
+                        value={action}
+                        disabled={!canDecide}
+                        onChange={(event) => setAction(event.target.value as ReviewAction | "")}
+                      >
+                        <option value="">Choose an action</option>
+                        {REVIEW_ACTIONS.map((value) => (
+                          <option key={value} value={value}>
+                            {value}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <label>
+                    {decided ? "Reason for reopening (required)" : "Notes (required)"}
+                    <textarea
+                      rows={decided ? 2 : 4}
+                      value={notes}
+                      disabled={decided ? submitting != null : !canDecide}
+                      onChange={(event) => setNotes(event.target.value)}
+                      required
+                      placeholder={decided ? "Required to reopen" : "Required to approve or reject"}
+                    />
+                  </label>
+                  {formError && (
+                    <p className="form-error" role="alert">
+                      {formError}
+                    </p>
+                  )}
+                  <div className="rv-buttons">
+                    {decided ? (
+                      <button type="button" className="button ghost" disabled={submitting != null} onClick={() => void run("reopen")}>
+                        {submitting === "reopen" ? "Reopening…" : "Reopen"}
+                      </button>
+                    ) : (
+                      <>
+                        <button type="button" className="button primary" disabled={!canDecide} onClick={() => void run("approve")}>
+                          {submitting === "approve" ? "Approving…" : "Approve"}
+                        </button>
+                        <button type="button" className="button rv-danger" disabled={!canDecide} onClick={() => void run("reject")}>
+                          {submitting === "reject" ? "Rejecting…" : "Reject"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </form>
+              )}
 
               <h3>History</h3>
               {historyLoading && <p className="rv-muted">Loading history…</p>}

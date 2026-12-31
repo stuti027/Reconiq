@@ -81,6 +81,17 @@ export interface ReopenRequest {
   reason: string;
 }
 
+export interface ReviewCounts {
+  autoResolved: number;
+  approved: number;
+  rejected: number;
+}
+
+/** Decisions so far. The mock has its own numbers, so it returns null. */
+export function fetchReviewCounts(): Promise<ReviewCounts | null> {
+  return REVIEW_SOURCE === "api" ? apiFetch<ReviewCounts>("/api/reporting/review/counts") : Promise.resolve(null);
+}
+
 const NOT_REPORTED: Maybe<number> = { available: false, reason: "PHASE5_NOT_PERSISTED" };
 
 const delay = <T,>(value: T) => new Promise<T>((resolve) => window.setTimeout(() => resolve(value), 150));
@@ -130,7 +141,7 @@ export function reopenReview(caseId: string, body: ReopenRequest, actor: string)
 }
 
 /** KPI values that can be read from the queue. Counts Phase 5 does not return stay unavailable. */
-export function kpisFromQueue(queue: ReviewQueue | { available: false; reason: string } | null): ReviewKpis | null {
+export function kpisFromQueue(queue: ReviewQueue | { available: false; reason: string } | null, counts: ReviewCounts | null = null): ReviewKpis | null {
   if (!queue) return null;
   if (isUnavailable(queue)) {
     return {
@@ -146,8 +157,8 @@ export function kpisFromQueue(queue: ReviewQueue | { available: false; reason: s
   return {
     waiting: queue.total,
     oldestWaitingSeconds: oldest == null ? { available: false, reason: "NO_DATA_YET" } : oldest,
-    autoResolved: NOT_REPORTED,
-    approved: NOT_REPORTED,
-    rejected: NOT_REPORTED,
+    autoResolved: counts?.autoResolved ?? NOT_REPORTED,
+    approved: counts?.approved ?? NOT_REPORTED,
+    rejected: counts?.rejected ?? NOT_REPORTED,
   };
 }

@@ -1,0 +1,61 @@
+/* Anomalies section of the Investigations page. Headers, key numbers, filters, tables and buttons come from the shared index.css. */
+
+.an-section {
+  margin-top: 72px;
+}
+
+.an-muted {
+  color: var(--muted);
+}
+
+.an-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 56px;
+  margin-bottom: 64px;
+}
+
+.an-charts > :first-child {
+  grid-column: 1 / -1;
+}
+
+.an-chart {
+  position: relative;
+  height: 240px;
+}
+
+.an-table-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.an-table-header h3 {
+  margin: 0 0 14px;
+  font-size: 1.15rem;
+}
+
+.an-section .an-number {
+  text-align: right;
+}
+
+.an-section .data-table td:not(.an-patterns) {
+  white-space: nowrap;
+}
+
+.an-patterns {
+  min-width: 200px;
+}
+
+/* One block per scoring in the detail panel. */
+.an-section .detail-list + .detail-list {
+  margin-top: 28px;
+}
+
+@media (max-width: 900px) {
+  .an-charts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 48px;
+  }
+}

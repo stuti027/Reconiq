@@ -20,6 +20,7 @@ import { EmptyState } from "../components/EmptyState";
 import { KpiTile } from "../components/KpiTile";
 import { StatusText } from "../components/StatusText";
 import { usePolling } from "../lib/usePolling";
+import { fetchAnomaliesSummary, type AnomaliesSummary } from "../contract/anomalies";
 import { formatAge, formatCount, formatDay, formatIstTime, formatRate } from "../contract/display";
 import {
   fetchFunnel,
@@ -61,14 +62,13 @@ const SERVICE_LABEL: Record<number, string> = {
   5: "Resolution",
   6: "Anomaly",
 };
-const SERVICE_ORDER = [2, 4, 5, 1, 3, 6];
+const SERVICE_ORDER = [2, 4, 5, 6, 1, 3];
 
 const HEALTH_LOOK: Record<HealthStatus, { status: "success" | "warning" | "danger" | "info"; dot: string }> = {
   UP: { status: "success", dot: "ov-dot-up" },
   DEGRADED: { status: "warning", dot: "ov-dot-degraded" },
   DOWN: { status: "danger", dot: "ov-dot-down" },
   UNKNOWN: { status: "info", dot: "ov-dot-unknown" },
-  NOT_BUILT: { status: "info", dot: "ov-dot-unknown" },
 };
 
 /** A number tile value, or "Not available yet" with the reason underneath. */
@@ -123,7 +123,6 @@ function Funnel({ stages, canOpen }: { stages: FunnelStage[]; canOpen: (path: st
 /** Right-hand text of a health row: the status, or what a fixed row means. */
 function healthLabel(s: ServiceHealth): string {
   if (s.status === "UNKNOWN" && s.reason === "NO_HEALTH_ENDPOINT") return "No health endpoint";
-  if (s.status === "NOT_BUILT") return "Not built";
   return s.status.charAt(0) + s.status.slice(1).toLowerCase();
 }
 
@@ -194,7 +193,7 @@ interface CheckRow {
 }
 
 /** Wireframe 02 "Attention needed": a fixed list of checks, each with its value; green when fine. */
-function attentionRows(o: OverviewResponse, services: ServiceHealth[]): CheckRow[] {
+function attentionRows(o: OverviewResponse, services: ServiceHealth[], anomalies: AnomaliesSummary | null): CheckRow[] {
   const countRow = (label: string, value: Maybe<number>, badLevel: Level, to: string): CheckRow =>
     isUnavailable(value)
       ? { label, value: NOT_AVAILABLE, level: "muted", title: reasonText(value.reason), to }
@@ -218,11 +217,16 @@ function attentionRows(o: OverviewResponse, services: ServiceHealth[]): CheckRow
       ? { label: "Normalization guard tripped", value: details.guard_tripped ? "Yes" : "No", level: details.guard_tripped ? "danger" : "ok" }
       : { label: "Normalization guard tripped", value: "Unknown", level: "muted", title: phase2 ? reasonText(phase2.reason) || "Phase 2 didn't report it" : undefined };
 
+  const flagged: CheckRow = anomalies
+    ? countRow("Flagged anomalies", isUnavailable(anomalies.anomalies) ? anomalies.anomalies : anomalies.anomalies.flagged, "warning", "/investigations")
+    : { label: "Flagged anomalies", value: "Unknown", level: "muted", to: "/investigations" };
+
   return [
     countRow("Unmapped statuses (UNKNOWN)", o.unmappedStatuses, "warning", "/transactions"),
     waiting,
     oldest,
     countRow("Failed investigations (24 h)", o.failedLast24h, "danger", "/investigations"),
+    flagged,
     guard,
   ];
 }
@@ -298,6 +302,7 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
   const overview = usePolling(fetchOverview, POLL_MS);
   const funnel = usePolling(fetchFunnel, POLL_MS);
   const health = usePolling(fetchHealth, POLL_MS);
+  const anomalies = usePolling(fetchAnomaliesSummary, POLL_MS);
 
   const canOpen = (path: string) =>
     navigationItems.some((item) => item.path === path && item.allowedRoles.includes(role));
@@ -337,8 +342,8 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
           />
           <KpiTile
             title="Match rate"
-            value={isUnavailable(o.matchRate) ? (o.matchRate.reason === "PHASE3_RESULTS_NOT_STORED" ? "Pending" : NOT_AVAILABLE) : formatRate(o.matchRate)}
-            subtitle={isUnavailable(o.matchRate) ? reasonText(o.matchRate.reason) : "Phase 3"}
+            value={isUnavailable(o.matchRate) ? NOT_AVAILABLE : formatRate(o.matchRate)}
+            subtitle={isUnavailable(o.matchRate) ? reasonText(o.matchRate.reason) : "Of all canonical rows"}
           />
           <KpiTile
             title="Cases investigated"
@@ -385,7 +390,7 @@ function OverviewBody({ onRefresh }: { onRefresh: () => void }) {
 
         <ChartCard title="Attention needed" subtitle="Click to open">
           {o ? (
-            <AttentionList rows={attentionRows(o, services)} canOpen={canOpen} />
+            <AttentionList rows={attentionRows(o, services, anomalies.data)} canOpen={canOpen} />
           ) : (
             <p className="ov-muted">{overview.error ?? "Loading..."}</p>
           )}

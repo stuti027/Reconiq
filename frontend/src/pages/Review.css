@@ -116,6 +116,36 @@
   color: var(--good);
 }
 
+.rv-outcome {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--teal);
+  background: var(--tint);
+  overflow-wrap: anywhere;
+}
+
+.rv-outcome strong {
+  font-size: 18px;
+}
+
+.rv-outcome-approve {
+  border-color: var(--good);
+}
+
+.rv-outcome-approve strong {
+  color: var(--good);
+}
+
+.rv-outcome-reject {
+  border-color: var(--danger);
+}
+
+.rv-outcome-reject strong {
+  color: var(--danger);
+}
+
 .rv-muted {
   color: var(--muted);
 }
