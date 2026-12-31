@@ -2,6 +2,10 @@
 
 Run these in PowerShell, from this folder. Docker Desktop must be open.
 
+
+```
+Set-ExecutionPolicy -Scope Process Bypass -Force
+```
 ## 1. Start
 
 ```powershell
