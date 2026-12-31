@@ -1,10 +1,11 @@
 package com.reconiq.reporting.transactions;
 
 import static com.reconiq.reporting.common.UnavailableReason.NO_DATA_YET;
-import static com.reconiq.reporting.common.UnavailableReason.PHASE3_RESULTS_NOT_STORED;
 import static com.reconiq.reporting.common.UnavailableReason.RAW_EVENT_NOT_FOUND;
 import static com.reconiq.reporting.common.UnavailableReason.SOURCE_NOT_READY;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
@@ -17,6 +18,8 @@ import com.reconiq.reporting.common.SourceNotReadyException;
 import com.reconiq.reporting.common.SourceTables;
 import com.reconiq.reporting.common.SqlWhere;
 import com.reconiq.reporting.ingestion.IngestionSource;
+import com.reconiq.reporting.matching.MatchDtos.MatchSummary;
+import com.reconiq.reporting.matching.MatchingService;
 import com.reconiq.reporting.transactions.TransactionDtos.Latency;
 import com.reconiq.reporting.transactions.TransactionDtos.RawEvent;
 import com.reconiq.reporting.transactions.TransactionDtos.TransactionDetail;
@@ -25,9 +28,7 @@ import com.reconiq.reporting.transactions.TransactionDtos.TransactionStats;
 
 /**
  * Page 2 (part 7.2.1). Every list and chart reads Phase 2's table, so without it these endpoints answer 503.
- *
- * Switch-on note (part 7.6.1): when Phase 3 stores its results, fill matchResults in the detail from the "latest
- * result per event" view and the reconciliation summary from the same results.
+ * Match results come from Phase 3's table and are optional, except when filtering by one.
  */
 @Service
 public class TransactionsService {
@@ -37,15 +38,18 @@ public class TransactionsService {
     private final TransactionsRepository repository;
     private final IngestionSource ingestion;
     private final SourceTables tables;
+    private final MatchingService matching;
 
-    public TransactionsService(TransactionsRepository repository, IngestionSource ingestion, SourceTables tables) {
+    public TransactionsService(TransactionsRepository repository, IngestionSource ingestion, SourceTables tables,
+            MatchingService matching) {
         this.repository = repository;
         this.ingestion = ingestion;
         this.tables = tables;
+        this.matching = matching;
     }
 
     public TransactionStats stats(TransactionFilter filter) {
-        requireCanonical();
+        requireSources(filter);
         SqlWhere where = filter.where();
         Available<Latency> latency;
         if (!ingestion.isAvailable()) {
@@ -64,9 +68,12 @@ public class TransactionsService {
     }
 
     public PageResult<TransactionRow> list(TransactionFilter filter, TransactionSort sort, PageParams page) {
-        requireCanonical();
+        requireSources(filter);
         SqlWhere where = filter.where();
-        return new PageResult<>(repository.page(where, sort, page), page.page(), page.size(), repository.count(where));
+        List<TransactionRow> rows = repository.page(where, sort, page);
+        Map<String, String> statuses = matching.latestStatus(rows.stream().map(TransactionRow::eventId).toList());
+        List<TransactionRow> items = rows.stream().map(row -> row.withMatchStatus(statuses.get(row.eventId()))).toList();
+        return new PageResult<>(items, page.page(), page.size(), repository.count(where));
     }
 
     public TransactionDetail detail(String eventId) {
@@ -80,7 +87,20 @@ public class TransactionsService {
             raw = ingestion.findRaw(eventId).map(Available::of)
                     .orElseGet(() -> Available.unavailable(RAW_EVENT_NOT_FOUND));
         }
-        return new TransactionDetail(canonical, raw, Available.unavailable(PHASE3_RESULTS_NOT_STORED));
+        return new TransactionDetail(canonical, raw, matching.forEvent(eventId));
+    }
+
+    public Available<MatchSummary> reconciliationSummary() {
+        return tables.exists(SourceTables.CANONICAL)
+                ? matching.summary(repository.count(TransactionFilter.NONE.where()))
+                : Available.unavailable(SOURCE_NOT_READY);
+    }
+
+    private void requireSources(TransactionFilter filter) {
+        requireCanonical();
+        if (filter.match() != null && !matching.isAvailable()) {
+            throw new SourceNotReadyException("Phase 3's table reconciliation.match_results doesn't exist yet");
+        }
     }
 
     private void requireCanonical() {

@@ -1,7 +1,8 @@
 -- Phase 7: read-only database role for reporting-service.
 --
 -- reconiq_reporting may only SELECT from the schemas the dashboard reads:
---   ingestion (Phase 1), normalization (Phase 2), investigation (Phase 4).
+--   ingestion (Phase 1), normalization (Phase 2), reconciliation (Phase 3), investigation (Phase 4),
+--   anomaly_detection (Phase 6).
 -- It can't insert, update, delete or create anything.
 --
 -- Run as the team's owner role (reconiq_user), which creates the tables in these schemas.
@@ -23,18 +24,21 @@ ALTER ROLE reconiq_reporting SET default_transaction_read_only = on;
 
 GRANT CONNECT ON DATABASE reconiq_db TO reconiq_reporting;
 
--- Phase 2 (Flyway) and Phase 4 (on start-up) create their schemas only when they first run, which can be after
--- this script. Creating the empty schemas here lets the grants below be given now. Both services use
--- CREATE SCHEMA IF NOT EXISTS, and Flyway accepts an existing empty schema.
+-- The other phases create their schemas only when they are first run or set up, which can be after this script.
+-- Creating the empty schemas here lets the grants below be given now. They all use CREATE SCHEMA IF NOT EXISTS,
+-- and Flyway accepts an existing empty schema.
 CREATE SCHEMA IF NOT EXISTS ingestion;
 CREATE SCHEMA IF NOT EXISTS normalization;
+CREATE SCHEMA IF NOT EXISTS reconciliation;
 CREATE SCHEMA IF NOT EXISTS investigation;
+CREATE SCHEMA IF NOT EXISTS anomaly_detection;
+CREATE SCHEMA IF NOT EXISTS resolution;
 
-GRANT USAGE ON SCHEMA ingestion, normalization, investigation TO reconiq_reporting;
+GRANT USAGE ON SCHEMA ingestion, normalization, reconciliation, investigation, anomaly_detection, resolution TO reconiq_reporting;
 
 -- Tables that already exist.
-GRANT SELECT ON ALL TABLES IN SCHEMA ingestion, normalization, investigation TO reconiq_reporting;
+GRANT SELECT ON ALL TABLES IN SCHEMA ingestion, normalization, reconciliation, investigation, anomaly_detection, resolution TO reconiq_reporting;
 
 -- Tables the owner role creates later (e.g. investigation.cases on ai-service's first start).
-ALTER DEFAULT PRIVILEGES IN SCHEMA ingestion, normalization, investigation
+ALTER DEFAULT PRIVILEGES IN SCHEMA ingestion, normalization, reconciliation, investigation, anomaly_detection, resolution
     GRANT SELECT ON TABLES TO reconiq_reporting;

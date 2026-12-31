@@ -7,6 +7,7 @@ public record HealthSettings(
         String phase2Url,
         String phase4Url,
         String phase5Url,
+        String phase6Url,
         Duration timeout,
         Duration cacheFor) {
 }

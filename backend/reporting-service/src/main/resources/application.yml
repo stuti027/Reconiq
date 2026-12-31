@@ -33,6 +33,7 @@ reporting:
     phase2-url: ${PHASE2_URL:http://127.0.0.1:8090}
     phase4-url: ${PHASE4_URL:http://127.0.0.1:8000}
     phase5-url: ${PHASE5_URL:http://127.0.0.1:8085}
+    phase6-url: ${PHASE6_URL:http://127.0.0.1:8001}
     phase8-url: ${PHASE8_URL:http://127.0.0.1:8092}
   phase5:
     # Phase 5's case list (GET /api/v1/cases). It returns every case, so the queue keeps only list-state ones.

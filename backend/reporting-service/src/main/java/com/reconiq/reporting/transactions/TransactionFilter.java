@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 
 import com.reconiq.reporting.common.BadRequestException;
 import com.reconiq.reporting.common.SqlWhere;
+import com.reconiq.reporting.matching.MatchResultsRepository;
 
 /**
  * Filters of Page 2 (contract 2.6 / 2.7), turned into a SQL WHERE clause on normalization.canonical_transactions
@@ -23,18 +24,25 @@ public record TransactionFilter(
         String currency,
         Instant from,
         Instant to,
-        String q) {
+        String q,
+        String match) {
 
+    static final TransactionFilter NONE = new TransactionFilter(null, null, null, null, null, null, null, null);
     static final Set<String> STATUSES = Set.of("COMPLETED", "FAILED", "PENDING", "UNKNOWN");
+    static final Set<String> MATCH_STATUSES = Set.of("MATCHED", "MATCHED_WITH_DIFFERENCE", "UNMATCHED", "DUPLICATE");
     static final int MAX_SEARCH_LENGTH = 100;
 
     /** Trims, upper-cases the enum-like filters, and rejects invalid values with 400. */
     public static TransactionFilter of(String source, String merchant, String status, String currency,
-            Instant from, Instant to, String q) {
+            Instant from, Instant to, String q, String match) {
         String s = upper(source);
         String st = upper(status);
         if (st != null && !STATUSES.contains(st)) {
             throw new BadRequestException("status must be one of COMPLETED, FAILED, PENDING, UNKNOWN");
+        }
+        String m = upper(match);
+        if (m != null && !MATCH_STATUSES.contains(m)) {
+            throw new BadRequestException("match must be one of MATCHED, MATCHED_WITH_DIFFERENCE, UNMATCHED, DUPLICATE");
         }
         if (from != null && to != null && !from.isBefore(to)) {
             throw new BadRequestException("from must be before to");
@@ -43,7 +51,7 @@ public record TransactionFilter(
         if (search != null && search.length() > MAX_SEARCH_LENGTH) {
             throw new BadRequestException("q may be at most " + MAX_SEARCH_LENGTH + " characters");
         }
-        return new TransactionFilter(s, blankToNull(merchant), st, upper(currency), from, to, search);
+        return new TransactionFilter(s, blankToNull(merchant), st, upper(currency), from, to, search, m);
     }
 
     public SqlWhere where() {
@@ -77,6 +85,11 @@ public record TransactionFilter(
             // Contains-search on the two ids. % and _ typed by the user are matched literally.
             conditions.add("(c.event_id ILIKE :q ESCAPE '\\' OR c.transaction_id ILIKE :q ESCAPE '\\')");
             params.addValue("q", "%" + escapeLike(q) + "%");
+        }
+        if (match != null) {
+            conditions.add("c.event_id IN (SELECT l.event_id FROM (" + MatchResultsRepository.LATEST
+                    + ") l WHERE l.status = :match)");
+            params.addValue("match", match);
         }
         String sql = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
         return new SqlWhere(sql, params);

@@ -55,6 +55,10 @@ public class OverviewRepository {
         return count("SELECT count(*) FROM investigation.cases");
     }
 
+    public long countClosed() {
+        return count("SELECT count(*) FROM resolution.cases WHERE state = 'CLOSED'");
+    }
+
     public List<KeyCount> casesBySourcePhase() {
         return grouped("""
                 SELECT source_phase AS k, count(*) AS n

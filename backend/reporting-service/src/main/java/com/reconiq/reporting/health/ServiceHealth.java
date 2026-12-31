@@ -17,7 +17,6 @@ public record ServiceHealth(
     public static final String DEGRADED = "DEGRADED";
     public static final String DOWN = "DOWN";
     public static final String UNKNOWN = "UNKNOWN";
-    public static final String NOT_BUILT = "NOT_BUILT";
 
     public static final String NO_HEALTH_ENDPOINT = "NO_HEALTH_ENDPOINT";
     public static final String BAD_RESPONSE = "BAD_RESPONSE";

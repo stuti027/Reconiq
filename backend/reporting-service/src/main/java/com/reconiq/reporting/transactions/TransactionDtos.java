@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.reconiq.reporting.common.Available;
 import com.reconiq.reporting.common.KeyCount;
 import com.reconiq.reporting.common.Money;
+import com.reconiq.reporting.matching.MatchDtos.MatchResult;
 
 /** Response shapes of contract 2.6-2.8. */
 public final class TransactionDtos {
@@ -15,7 +16,7 @@ public final class TransactionDtos {
     private TransactionDtos() {
     }
 
-    /** 2.7: one row of the transactions table. */
+    /** 2.7: one row of the transactions table. matchStatus is null while Phase 3 has no result for the event. */
     public record TransactionRow(
             String eventId,
             String transactionId,
@@ -26,7 +27,13 @@ public final class TransactionDtos {
             String status,
             String canonicalStatus,
             String merchantId,
-            String settlementId) {
+            String settlementId,
+            String matchStatus) {
+
+        TransactionRow withMatchStatus(String latest) {
+            return new TransactionRow(eventId, transactionId, source, eventTimestamp, transactionType, amount,
+                    status, canonicalStatus, merchantId, settlementId, latest);
+        }
     }
 
     /** 2.8: the canonical row (all columns of Phase 2's table). */
@@ -53,7 +60,10 @@ public final class TransactionDtos {
     }
 
     /** 2.8. */
-    public record TransactionDetail(CanonicalRow canonical, Available<RawEvent> raw, Available<Object> matchResults) {
+    public record TransactionDetail(
+            CanonicalRow canonical,
+            Available<RawEvent> raw,
+            Available<List<MatchResult>> matchResults) {
     }
 
     /** 2.6: total of one currency. */
